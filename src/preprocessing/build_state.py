@@ -8,7 +8,7 @@ data/external/nigeria_state_population.csv
 
 Outputs
 -------
-data/processed/lassa_state_weekly.csv     37 states x 296 weeks (2021 W1-2026 W48)
+data/processed/lassa_state_weekly.csv     36 states + FCT x 308 weeks (2021 W1-2026 W48)
 data/processed/data_dictionary_state.csv
 outputs/tables/qa_state_extraction.csv    one row per extracted report
 outputs/tables/cleaning_log_state.csv     imputed / deduplicated state-weeks
