@@ -1,0 +1,4 @@
+scenario,rt_assumed,total_4w,total_8w,peak_target,peak_week,peak_projected,description
+Baseline,1.238,119.3,315.8,2027 W03,3,58.7,Latest posterior mean Rt held constant for 8 weeks
+Declining transmission,0.9,67.1,119.9,2026 W49,49,18.2,Rt falls to 0.9 through control measures
+Increasing transmission,1.5,174.4,633.1,2027 W03,3,159.2,Rt rises to 1.5 (each case infects 1.5 others on average)

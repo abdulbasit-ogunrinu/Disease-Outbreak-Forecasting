@@ -1,0 +1,7 @@
+epi_year,weeks_in_window,weeks_with_report,confirmed_sum_weekly,confirmed_cumulative_last,suspected_sum_weekly,deaths_sum_weekly,deaths_cumulative_last,cfr_weekly_pct,cfr_cumulative_pct,imputed_weeks_confirmed,peak_week,peak_confirmed
+2021,52,47,511,510,4640,79,102,15.5,20.0,5,8,34
+2022,52,47,1042,1067,7984,144,189,13.8,17.7,5,7,91
+2023,52,51,1271,1270,9123,209,227,16.4,17.9,1,3,137
+2024,52,51,1308,1309,10111,209,214,16.0,16.3,1,9,109
+2025,52,52,1131,1148,9148,211,215,18.7,18.7,0,2,89
+2026,48,48,1224,1266,9137,212,283,17.3,22.4,0,7,83

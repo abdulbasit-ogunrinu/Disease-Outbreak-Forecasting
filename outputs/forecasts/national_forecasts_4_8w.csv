@@ -1,0 +1,7 @@
+model,forecast_confirmed_h4,forecast_confirmed_h8,lower_95_h4,lower_95_h8,upper_95_h4,upper_95_h8
+ARIMA,20.4,20.63,0.0,0.0,57.03,62.96
+Ensemble,25.04,37.48,0.0,0.0,58.97,92.26
+Naive,20.0,20.0,20.0,20.0,20.0,20.0
+Prophet,32.17,68.12,9.23,42.81,56.44,92.26
+SARIMA,22.56,23.7,0.0,0.0,58.97,64.12
+Seasonal naive,27.0,28.0,27.0,28.0,27.0,28.0

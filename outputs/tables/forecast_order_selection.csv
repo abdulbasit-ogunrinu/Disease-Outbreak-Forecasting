@@ -1,0 +1,3 @@
+component,p,d,q,P,D,Q,Q_season
+ARIMA,2,0,1,0,0,0,0
+SARIMA,2,0,1,1,0,0,0

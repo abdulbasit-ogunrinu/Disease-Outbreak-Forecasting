@@ -1,0 +1,9 @@
+series,transform,n_series,n,adf_stat,adf_lags,adf_p,adf_5pct_stationary,kpss_stat,kpss_p,kpss_5pct_stationary
+confirmed_weekly,level,308,298,-5.372,9,0.0,True,0.073,0.1,True
+confirmed_weekly,first_difference,307,297,-6.419,9,0.0,True,0.015,0.1,True
+confirmed_weekly,seasonal_difference_lag52,256,253,-8.849,2,0.0,True,0.374,0.088,True
+confirmed_weekly,first_and_seasonal_difference,255,244,-8.217,10,0.0,True,0.075,0.1,True
+suspected_weekly,level,308,306,-3.924,1,0.0019,True,0.201,0.1,True
+suspected_weekly,first_difference,307,306,-20.471,0,0.0,True,0.017,0.1,True
+suspected_weekly,seasonal_difference_lag52,256,252,-6.522,3,0.0,True,0.581,0.024,False
+suspected_weekly,first_and_seasonal_difference,255,244,-7.796,10,0.0,True,0.027,0.1,True
