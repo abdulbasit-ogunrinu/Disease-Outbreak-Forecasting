@@ -7,10 +7,8 @@ Run from the project root:
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -25,34 +23,40 @@ OUTPUTS = ROOT / "outputs"
 TABLES = OUTPUTS / "tables"
 FORECASTS = OUTPUTS / "forecasts"
 
+# Project palette. Cream is only used behind dark text; data marks use the
+# darker shades and warm tints so that everything stays visible on white.
 AMBER = "#713600"
 ORANGE = "#C05800"
 CREAM = "#FDFBD4"
 BROWN = "#38240D"
-GRID = "#E9DFCB"
+TAN = "#D9A25F"
+SAND = "#F3E3C3"
+GRID = "#DCCDB4"
 
 STATE_TO_GEO = {"FCT": "Abuja Federal Capital Territory"}
 MODEL_ORDER = ["Naive", "Seasonal naive", "ARIMA", "SARIMA", "Prophet", "Ensemble"]
 MODEL_COLOURS = {
-    "Naive": "#A89F91", "Seasonal naive": "#8C6D3F", "ARIMA": AMBER,
-    "SARIMA": ORANGE, "Prophet": BROWN, "Ensemble": "#4D7C0F",
+    "Naive": "#9A8F82", "Seasonal naive": "#C9A66B", "ARIMA": AMBER,
+    "SARIMA": ORANGE, "Prophet": "#8C2B00", "Ensemble": BROWN,
 }
+STATE_COLOURS = [BROWN, ORANGE, AMBER, TAN, "#8C2B00", "#7A6A53"]
 
 
 def style_fig(fig: go.Figure, height: int | None = None) -> go.Figure:
     fig.update_layout(
         template="plotly_white",
-        colorway=[AMBER, ORANGE, BROWN, "#8C6D3F", "#A89F91", "#4D7C0F"],
-        font=dict(color=BROWN, family="Segoe UI, Arial, sans-serif"),
-        title_font=dict(color=AMBER, size=18),
+        colorway=[AMBER, ORANGE, BROWN, TAN, "#8C2B00", "#7A6A53"],
+        font=dict(color=BROWN, size=12, family="Segoe UI, Arial, sans-serif"),
+        title_font=dict(color=AMBER, size=16),
         paper_bgcolor="white",
         plot_bgcolor="white",
-        margin=dict(l=40, r=20, t=60, b=40),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, bgcolor="rgba(0,0,0,0)"),
-        hoverlabel=dict(bgcolor=CREAM, font_color=BROWN),
+        margin=dict(l=55, r=25, t=70, b=45),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0,
+                    bgcolor="rgba(255,255,255,0.75)"),
+        hoverlabel=dict(bgcolor=CREAM, font_color=BROWN, bordercolor=AMBER),
     )
-    fig.update_xaxes(gridcolor=GRID, zeroline=False)
-    fig.update_yaxes(gridcolor=GRID, zeroline=False)
+    fig.update_xaxes(gridcolor=GRID, zeroline=False, linecolor=GRID)
+    fig.update_yaxes(gridcolor=GRID, zeroline=False, linecolor=GRID)
     if height:
         fig.update_layout(height=height)
     return fig
@@ -94,166 +98,195 @@ def filter_years(df: pd.DataFrame, period: str) -> pd.DataFrame:
     return df
 
 
-def kpi_row(nat: pd.DataFrame, state: pd.DataFrame, period: str) -> None:
+def kpi_row(nat: pd.DataFrame) -> None:
     last = nat.iloc[-1]
     prior = nat.iloc[-2]
     ytd = nat[nat["epi_year"] == 2026]
     prev = nat[(nat["epi_year"] == 2025) & (nat["epi_week"] <= int(ytd["epi_week"].max()))]
     diff = int(ytd["confirmed_clean"].sum() - prev["confirmed_clean"].sum())
-    st_cols = st.columns(4)
-    st_cols[0].metric("2026 confirmed cases (W1–W48)", f"{int(ytd['confirmed_clean'].sum()):,}",
-                      f"{diff:+,} vs same weeks 2025")
-    st_cols[1].metric("Latest week confirmed", f"{int(last['confirmed_clean'])}",
-                      f"{int(last['confirmed_clean'] - prior['confirmed_clean']):+} vs previous week")
-    st_cols[2].metric("Latest week suspected", f"{int(last['suspected_clean'])}")
-    st_cols[3].metric("2026 deaths / cumulative CFR",
-                      f"{int(last['cum_deaths_reported'])} / {last['cum_cfr_reported']:.1f}%",
-                      f"weekly death sum {int(ytd['deaths_clean'].sum())}")
+    cols = st.columns(4)
+    cols[0].metric("Confirmed, 2026 W1–W48", f"{int(ytd['confirmed_clean'].sum()):,}",
+                   f"{diff:+,} vs 2025 same weeks")
+    cols[1].metric("Confirmed, latest week", f"{int(last['confirmed_clean'])}",
+                   f"{int(last['confirmed_clean'] - prior['confirmed_clean']):+} vs previous week")
+    cols[2].metric("Suspected, latest week", f"{int(last['suspected_clean'])}")
+    cols[3].metric("Deaths / cumulative CFR",
+                   f"{int(last['cum_deaths_reported'])} / {last['cum_cfr_reported']:.1f}%",
+                   f"weekly death sum {int(ytd['deaths_clean'].sum())}")
 
 
-def tab_overview(d: dict, nat_f: pd.DataFrame, period: str) -> None:
-    nat = d["nat"]
-    st.subheader("National Lassa fever burden")
-    kpi_row(nat, d["state"], period)
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
-    fig.add_trace(go.Bar(x=nat_f["week_start"], y=nat_f["deaths_clean"], name="Deaths (weekly)",
-                         marker_color=CREAM, marker_line_color=BROWN, marker_line_width=0.4), secondary_y=True)
-    fig.add_trace(go.Scatter(x=nat_f["week_start"], y=nat_f["confirmed_clean"], mode="lines",
-                             name="Confirmed (weekly)", line=dict(color=ORANGE, width=1.4),
-                             fill="tozeroy", fillcolor="rgba(192,88,0,0.18)"), secondary_y=False)
-    fig.add_trace(go.Scatter(x=nat_f["week_start"], y=nat_f["suspected_clean"], mode="lines",
-                             name="Suspected (weekly)", line=dict(color=AMBER, width=1.6)), secondary_y=False)
-    fig.add_trace(go.Scatter(x=nat_f["week_start"], y=nat_f["confirmed_clean"].rolling(4, min_periods=1).mean(),
-                             mode="lines", name="Confirmed, 4-week average",
-                             line=dict(color=BROWN, width=2.6)), secondary_y=False)
-    fig.update_yaxes(title_text="Weekly cases", secondary_y=False, rangemode="tozero")
-    fig.update_yaxes(title_text="Deaths", secondary_y=True, showgrid=False, rangemode="tozero")
-    fig.update_layout(title="Weekly suspected and confirmed cases, with deaths", hovermode="x unified")
-    st.plotly_chart(style_fig(fig, 460), width="stretch")
+def tab_overview(d: dict, nat_f: pd.DataFrame) -> None:
+    kpi_row(d["nat"])
+    fig = make_subplots(
+        rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.09,
+        row_heights=[0.62, 0.38],
+        specs=[[{"secondary_y": False}], [{"secondary_y": True}]],
+        subplot_titles=("Confirmed cases", "Suspected cases and deaths"),
+    )
+    fig.add_trace(go.Scatter(x=nat_f["week_start"], y=nat_f["confirmed_clean"], name="Confirmed",
+                            line=dict(color=ORANGE, width=1.5), fill="tozeroy",
+                            fillcolor="rgba(192,88,0,0.20)"), row=1, col=1)
+    fig.add_trace(go.Scatter(x=nat_f["week_start"],
+                            y=nat_f["confirmed_clean"].rolling(4, min_periods=1).mean(),
+                            name="Confirmed, 4-week average",
+                            line=dict(color=AMBER, width=2.6)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=nat_f["week_start"], y=nat_f["suspected_clean"], name="Suspected",
+                            line=dict(color=BROWN, width=1.6)), row=2, col=1)
+    fig.add_trace(go.Bar(x=nat_f["week_start"], y=nat_f["deaths_clean"], name="Deaths",
+                        marker_color=TAN, marker_line_color=BROWN, marker_line_width=0.5),
+                  row=2, col=1, secondary_y=True)
+    fig.update_yaxes(title_text="Confirmed", row=1, col=1)
+    fig.update_yaxes(title_text="Suspected", row=2, col=1)
+    fig.update_yaxes(title_text="Deaths", row=2, col=1, secondary_y=True,
+                     showgrid=False, rangemode="tozero")
+    fig.update_layout(title="Weekly national cases, 2021 W1–2026 W48", hovermode="x unified",
+                      bargap=0.45)
+    st.plotly_chart(style_fig(fig, 540), width="stretch")
 
-    left, right = st.columns([1.3, 1])
-    with left:
-        fig2 = go.Figure()
-        fig2.add_bar(x=d["annual"]["epi_year"].astype(str), y=d["annual"]["confirmed_sum_weekly"],
-                     name="Confirmed", marker_color=ORANGE,
-                     text=d["annual"]["confirmed_sum_weekly"], textposition="outside")
-        fig2.add_bar(x=d["annual"]["epi_year"].astype(str), y=d["annual"]["suspected_sum_weekly"],
-                     name="Suspected", marker_color=CREAM, marker_line_color=AMBER, marker_line_width=1)
-        fig2.update_layout(barmode="group", title="Annual totals (2026 covers weeks 1–48)",
-                           yaxis_title="Cases", xaxis_title="Year")
-        st.plotly_chart(style_fig(fig2, 360), width="stretch")
-    with right:
-        show = d["annual"][["epi_year", "confirmed_sum_weekly", "confirmed_cumulative_last",
-                            "suspected_sum_weekly", "deaths_sum_weekly", "deaths_cumulative_last",
-                            "cfr_weekly_pct", "cfr_cumulative_pct", "peak_week", "peak_confirmed"]].copy()
+    annual = d["annual"]
+    fig2 = go.Figure()
+    fig2.add_bar(x=annual["epi_year"].astype(str), y=annual["confirmed_sum_weekly"],
+                 name="Confirmed (weekly sum)", marker_color=ORANGE,
+                 text=annual["confirmed_sum_weekly"], textposition="outside",
+                 textfont=dict(color=BROWN))
+    fig2.add_trace(go.Scatter(x=annual["epi_year"].astype(str), y=annual["cfr_cumulative_pct"],
+                             name="Cumulative CFR (%)", mode="lines+markers",
+                             line=dict(color=BROWN, width=2.2), marker=dict(size=8),
+                             yaxis="y2"))
+    fig2.update_layout(title="Annual confirmed cases and cumulative case fatality ratio",
+                       xaxis_title="Year", yaxis=dict(title="Confirmed cases", rangemode="tozero"),
+                       yaxis2=dict(title="CFR (%)", overlaying="y", side="right",
+                                   range=[0, 30], showgrid=False))
+
+    st.plotly_chart(style_fig(fig2, 400), width="stretch")
+    with st.expander("Annual summary table"):
+        show = annual[["epi_year", "confirmed_sum_weekly", "confirmed_cumulative_last",
+                       "suspected_sum_weekly", "deaths_sum_weekly", "deaths_cumulative_last",
+                       "cfr_weekly_pct", "cfr_cumulative_pct", "peak_week", "peak_confirmed"]].copy()
         show.columns = ["Year", "Confirmed (weekly sum)", "Confirmed (cumulative)", "Suspected",
                         "Deaths (weekly sum)", "Deaths (cumulative)", "CFR weekly %",
                         "CFR cumulative %", "Peak week", "Peak confirmed"]
-        st.dataframe(show, hide_index=True, width="stretch", height=330)
+        st.dataframe(show, hide_index=True, width="stretch")
 
-    st.caption("National series: 296 weekly NCDC reports (2021 W1–2026 W48). Weeks without a published "
-               "report are imputed from cumulative totals and flagged in data/processed/lassa_national_weekly.csv.")
+    st.caption("296 of 308 weeks have an NCDC report; the other 12 are imputed from cumulative "
+               "totals and flagged in the processed data.")
 
 
 def tab_curves(d: dict, state_focus: str, period: str) -> None:
     nat_f = filter_years(d["nat"], period)
-    st.subheader("Epidemic curves")
     if state_focus == "All states (national)":
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=nat_f["week_start"], y=nat_f["confirmed_clean"], name="Confirmed",
-                                 line=dict(color=ORANGE, width=2), fill="tozeroy", fillcolor="rgba(192,88,0,0.15)"))
-        fig.add_trace(go.Scatter(x=nat_f["week_start"], y=nat_f["confirmed_clean"].rolling(4, min_periods=1).mean(),
-                                 name="4-week moving average", line=dict(color=AMBER, width=2.4)))
+                                line=dict(color=ORANGE, width=2), fill="tozeroy",
+                                fillcolor="rgba(192,88,0,0.18)"))
+        fig.add_trace(go.Scatter(x=nat_f["week_start"],
+                                y=nat_f["confirmed_clean"].rolling(4, min_periods=1).mean(),
+                                name="4-week moving average", line=dict(color=AMBER, width=2.6)))
         fig.update_layout(title="National weekly confirmed cases and 4-week moving average",
                           xaxis_title="Week starting", yaxis_title="Confirmed cases")
-        st.plotly_chart(style_fig(fig, 430), width="stretch")
+        st.plotly_chart(style_fig(fig, 420), width="stretch")
 
         top = d["burden"].head(6)["state"].tolist()
         st_f = filter_years(d["state"], period)
-        fig2 = px.line(st_f[st_f["state"].isin(top)], x="week_start", y="confirmed_clean", color="state",
-                       labels={"week_start": "Week starting", "confirmed_clean": "Confirmed cases", "state": "State"},
+        fig2 = px.line(st_f[st_f["state"].isin(top)], x="week_start", y="confirmed_clean",
+                       color="state",
+                       labels={"week_start": "Week starting", "confirmed_clean": "Confirmed cases",
+                               "state": "State"},
                        title="Weekly confirmed cases in the six highest-burden states",
-                       color_discrete_sequence=[AMBER, ORANGE, BROWN, "#8C6D3F", "#B86B1A", "#6B4A1F"])
+                       color_discrete_sequence=STATE_COLOURS)
         st.plotly_chart(style_fig(fig2, 420), width="stretch")
     else:
         g = filter_years(d["state"][d["state"]["state"] == state_focus], period)
         g = g.sort_values(["epi_year", "epi_week"])
-        fig = make_subplots(specs=[[{"secondary_y": True}]])
+        fig = make_subplots(
+            rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.09,
+            row_heights=[0.62, 0.38],
+            specs=[[{"secondary_y": False}], [{"secondary_y": True}]],
+            subplot_titles=("Confirmed cases", "Suspected cases and deaths"),
+        )
         fig.add_trace(go.Bar(x=g["week_start"], y=g["confirmed_clean"], name="Confirmed",
-                             marker_color=ORANGE), secondary_y=False)
-        fig.add_trace(go.Scatter(x=g["week_start"], y=g["confirmed_clean"].rolling(4, min_periods=1).mean(),
-                                 name="4-week moving average", line=dict(color=AMBER, width=2.4)), secondary_y=False)
+                            marker_color=ORANGE), row=1, col=1)
+        fig.add_trace(go.Scatter(x=g["week_start"],
+                                y=g["confirmed_clean"].rolling(4, min_periods=1).mean(),
+                                name="4-week moving average",
+                                line=dict(color=AMBER, width=2.6)), row=1, col=1)
         fig.add_trace(go.Scatter(x=g["week_start"], y=g["suspected_clean"], name="Suspected",
-                                 line=dict(color=BROWN, width=1.5, dash="dot")), secondary_y=False)
+                                line=dict(color=BROWN, width=1.6)), row=2, col=1)
         fig.add_trace(go.Bar(x=g["week_start"], y=g["deaths_clean"], name="Deaths",
-                             marker_color=CREAM, marker_line_color=BROWN, marker_line_width=0.5), secondary_y=True)
-        fig.update_yaxes(title_text="Cases", secondary_y=False, rangemode="tozero")
-        fig.update_yaxes(title_text="Deaths", secondary_y=True, showgrid=False, rangemode="tozero")
-        fig.update_layout(title=f"{state_focus}: weekly confirmed, suspected and deaths")
-        st.plotly_chart(style_fig(fig, 440), width="stretch")
+                            marker_color=TAN, marker_line_color=BROWN, marker_line_width=0.5),
+                      row=2, col=1, secondary_y=True)
+        fig.update_yaxes(title_text="Confirmed", row=1, col=1)
+        fig.update_yaxes(title_text="Suspected", row=2, col=1)
+        fig.update_yaxes(title_text="Deaths", row=2, col=1, secondary_y=True,
+                         showgrid=False, rangemode="tozero")
+        fig.update_layout(title=f"{state_focus}: weekly cases", hovermode="x unified", bargap=0.45)
+        st.plotly_chart(style_fig(fig, 540), width="stretch")
 
         sf = d["state_fc"][d["state_fc"]["state"] == state_focus]
         if not sf.empty:
             hist = g.tail(52)
             fig3 = go.Figure()
-            fig3.add_trace(go.Scatter(x=hist["week_start"], y=hist["confirmed_clean"], name="Reported",
-                                      line=dict(color=BROWN, width=2)))
-            fig3.add_trace(go.Scatter(x=sf["target_week_start"], y=sf["upper_95"], line=dict(width=0),
-                                      showlegend=False, hoverinfo="skip"))
+            fig3.add_trace(go.Scatter(x=hist["week_start"], y=hist["confirmed_clean"],
+                                      name="Reported", line=dict(color=BROWN, width=2)))
+            fig3.add_trace(go.Scatter(x=sf["target_week_start"], y=sf["upper_95"],
+                                      line=dict(width=0), showlegend=False, hoverinfo="skip"))
             fig3.add_trace(go.Scatter(x=sf["target_week_start"], y=sf["lower_95"], fill="tonexty",
-                                      fillcolor="rgba(192,88,0,0.20)", line=dict(width=0), name="95% interval"))
-            fig3.add_trace(go.Scatter(x=sf["target_week_start"], y=sf["forecast_confirmed"], name="SARIMA forecast",
-                                      line=dict(color=ORANGE, width=2.5), mode="lines+markers"))
+                                      fillcolor="rgba(192,88,0,0.22)", line=dict(width=0),
+                                      name="95% interval"))
+            fig3.add_trace(go.Scatter(x=sf["target_week_start"], y=sf["forecast_confirmed"],
+                                      name="SARIMA forecast", line=dict(color=ORANGE, width=2.6),
+                                      mode="lines+markers"))
             fig3.update_layout(title=f"{state_focus}: 8-week SARIMA forecast from 2026 W48",
                                xaxis_title="Week starting", yaxis_title="Confirmed cases")
             st.plotly_chart(style_fig(fig3, 380), width="stretch")
         else:
-            st.info("State-level forecasts are shown for the eight highest-burden states. "
-                    "This state is in the burden table and map but not the forecast set.")
+            st.info("State forecasts cover the eight highest-burden states; this state is in the "
+                    "map and table but not the forecast set.")
 
 
 def tab_map(d: dict) -> None:
-    st.subheader("State burden and population-adjusted incidence")
     burden = d["burden"].copy()
     burden["geo_name"] = burden["state"].replace(STATE_TO_GEO)
-    left, right = st.columns([1.25, 1])
+    left, right = st.columns([1.2, 1])
     with left:
         fig = px.choropleth(
-            burden, geojson=d["geo"], locations="geo_name", featureidkey="properties.shapeName",
+            burden, geojson=d["geo"], locations="geo_name",
+            featureidkey="properties.shapeName",
             color="confirmed_rate_2026_per_100k", hover_name="state",
             hover_data={"confirmed_2026_ytd": ":,", "population_2022": ":,.0f",
                         "confirmed_rate_2026_per_100k": ":.2f", "geo_name": False},
-            color_continuous_scale=[CREAM, "#E7B76A", ORANGE, AMBER, BROWN],
+            color_continuous_scale=[SAND, "#E7B76A", ORANGE, AMBER, BROWN],
             labels={"confirmed_rate_2026_per_100k": "Confirmed per 100,000"},
-            title="Confirmed Lassa fever incidence per 100,000 people, 2026 W1–W48",
+            title="Confirmed incidence per 100,000 people, 2026 W1–W48",
         )
         fig.update_geos(fitbounds="locations", visible=False, bgcolor="white")
-        fig.update_layout(margin=dict(l=0, r=0, t=55, b=0), coloraxis_colorbar=dict(title="per 100k"))
-        st.plotly_chart(style_fig(fig, 520), width="stretch")
+        fig.update_layout(margin=dict(l=0, r=0, t=55, b=0),
+                          coloraxis_colorbar=dict(title="per 100k", thickness=14, len=0.6))
+        st.plotly_chart(style_fig(fig, 540), width="stretch")
     with right:
-        st.markdown("**Highest confirmed incidence, 2026 year to date**")
         top = burden.sort_values("confirmed_rate_2026_per_100k", ascending=False).head(12)
-        fig2 = px.bar(top.sort_values("confirmed_rate_2026_per_100k"), x="confirmed_rate_2026_per_100k",
-                      y="state", orientation="h", color="confirmed_rate_2026_per_100k",
-                      color_continuous_scale=[CREAM, ORANGE, AMBER, BROWN],
-                      labels={"confirmed_rate_2026_per_100k": "Confirmed per 100,000", "state": ""},
-                      hover_data=["confirmed_2026_ytd", "population_2022"])
+        fig2 = px.bar(top.sort_values("confirmed_rate_2026_per_100k"),
+                      x="confirmed_rate_2026_per_100k", y="state", orientation="h",
+                      color="confirmed_rate_2026_per_100k",
+                      color_continuous_scale=[SAND, ORANGE, AMBER, BROWN],
+                      labels={"confirmed_rate_2026_per_100k": "Confirmed per 100,000",
+                              "state": ""},
+                      hover_data=["confirmed_2026_ytd", "population_2022"],
+                      title="Highest rates, 2026 year to date")
         fig2.update_coloraxes(showscale=False)
-        fig2.update_layout(title="Rate per 100,000 (2022 population projection)")
-        st.plotly_chart(style_fig(fig2, 480), width="stretch")
+        st.plotly_chart(style_fig(fig2, 500), width="stretch")
 
     show = burden.sort_values("confirmed_2026_ytd", ascending=False)[
         ["state", "confirmed_2026_ytd", "share_confirmed_2026_pct", "deaths_2026_ytd",
          "population_2022", "confirmed_rate_2026_per_100k", "confirmed_rate_2021_2025_per_100k"]]
     show.columns = ["State", "Confirmed 2026 YTD", "Share 2026 %", "Deaths 2026 YTD",
-                    "Population 2022", "Rate 2026 /100k", "Rate 2021–25 /100k"]
-    st.dataframe(show, hide_index=True, width="stretch", height=360)
-    st.caption("Boundaries: geoBoundaries gbOpen NGA ADM1 (GRID3, CC BY 4.0). Population: 2022 NPC/NBS "
-               "projection compiled by CityPopulation. Rates use the full state population as denominator.")
+                    "Population 2022", "Rate 2026 /100k", "Rate 2021–25 (5 y) /100k"]
+    st.dataframe(show, hide_index=True, width="stretch", height=380)
+    st.caption("Boundaries: geoBoundaries gbOpen NGA ADM1 (GRID3, CC BY 4.0). Population: 2022 "
+               "NPC/NBS projection compiled by CityPopulation. Rates use the full state population.")
 
 
 def tab_seasonality(d: dict, period: str) -> None:
-    st.subheader("Seasonality and outbreak timing")
     years = d["nat"]["epi_year"].unique().tolist()
     if period == "2024–2026":
         years = [y for y in years if y >= 2024]
@@ -262,176 +295,210 @@ def tab_seasonality(d: dict, period: str) -> None:
     elif period == "2026 year to date":
         years = [2026]
     nf = d["nat"][d["nat"]["epi_year"].isin(years)]
-    # Recompute the weekly seasonal profile within the period, using only
-    # complete years except when the user selects 2026 alone.
+    # Average over complete years when any are selected; 2026 alone uses its
+    # 48 reported weeks (later weeks stay empty rather than being zero).
     prof = (nf[nf["epi_year"] <= 2025].groupby("epi_week")["confirmed_clean"].mean()
             if any(y <= 2025 for y in years) else nf.groupby("epi_week")["confirmed_clean"].mean())
-    prof = prof.reindex(range(1, 53)).fillna(0)
+    prof = prof.reindex(range(1, 53))
     fig = go.Figure()
-    fig.add_trace(go.Bar(x=prof.index, y=prof.values, name="Mean confirmed per week", marker_color=ORANGE,
-                         hovertemplate="Week %{x}: %{y:.1f}<extra></extra>"))
+    fig.add_trace(go.Bar(x=prof.index, y=prof.values, name="Mean confirmed per week",
+                        marker_color=ORANGE,
+                        hovertemplate="Week %{x}: %{y:.1f}<extra></extra>"))
     topw = prof.nlargest(5)
-    fig.add_trace(go.Scatter(x=topw.index, y=topw.values, mode="markers+text", name="Five highest weeks",
-                             marker=dict(color=BROWN, size=8),
-                             text=[f"W{w}" for w in topw.index], textposition="top center"))
+    fig.add_trace(go.Scatter(x=topw.index, y=topw.values, mode="markers+text",
+                            name="Five highest weeks", marker=dict(color=BROWN, size=9),
+                            text=[f"W{w}" for w in topw.index], textposition="top center"))
     fig.update_layout(title="Average weekly confirmed cases by epidemiological week",
                       xaxis_title="Epidemiological week", yaxis_title="Mean confirmed cases",
-                      xaxis=dict(range=[0.5, 52.5], dtick=4))
+                      xaxis=dict(range=[0.5, 52.5], dtick=4), bargap=0.3)
     st.plotly_chart(style_fig(fig, 400), width="stretch")
 
-    fig2 = px.line(nf, x="epi_week", y="confirmed_clean", color="epi_year",
-                   labels={"epi_week": "Epidemiological week", "confirmed_clean": "Confirmed cases",
-                           "epi_year": "Year"},
+    nf = nf.copy()
+    nf["year_label"] = nf["epi_year"].astype(str)
+    fig2 = px.line(nf, x="epi_week", y="confirmed_clean", color="year_label",
+                   labels={"epi_week": "Epidemiological week",
+                           "confirmed_clean": "Confirmed cases", "year_label": "Year"},
                    title="Week-by-week confirmed cases compared across years",
-                   color_discrete_sequence=[AMBER, ORANGE, BROWN, "#8C6D3F", "#C88A3D", "#5B4A36"])
+                   color_discrete_sequence=[AMBER, ORANGE, BROWN, TAN, "#8C2B00", "#7A6A53"])
     fig2.update_layout(xaxis=dict(range=[0.5, 52.5], dtick=4))
-    st.plotly_chart(style_fig(fig2, 380), width="stretch")
-    st.caption("Case counts peak in the dry season (January–March, weeks 2–10). "
-               "2026 has 53 ISO epidemiological weeks; the seasonal profile uses weeks 1–52 as reported in 2021–2025.")
+    st.plotly_chart(style_fig(fig2, 400), width="stretch")
+    st.caption("Cases peak in the dry season, mostly January–March. The profile averages complete "
+               "years (2021–2025) unless only 2026 is selected.")
 
 
 def tab_forecasts(d: dict, model: str) -> None:
-    st.subheader("National 4- and 8-week forecasts")
     fc = d["fc"]
     nat = d["nat"]
     g = fc[fc["model"] == model].sort_values("horizon")
+    colour = MODEL_COLOURS.get(model, ORANGE)
     hist = nat.tail(26)
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=hist["week_start"], y=hist["confirmed_clean"], name="Reported",
-                             line=dict(color=BROWN, width=2.2), mode="lines+markers", marker=dict(size=4)))
+                            line=dict(color=BROWN, width=2.2), mode="lines+markers",
+                            marker=dict(size=4)))
     fig.add_trace(go.Scatter(x=g["target_week_start"], y=g["upper_95"], line=dict(width=0),
-                             showlegend=False, hoverinfo="skip"))
+                            showlegend=False, hoverinfo="skip"))
     fig.add_trace(go.Scatter(x=g["target_week_start"], y=g["lower_95"], fill="tonexty",
-                             fillcolor="rgba(192,88,0,0.20)", line=dict(width=0), name="95% interval"))
-    fig.add_trace(go.Scatter(x=g["target_week_start"], y=g["forecast_confirmed"], name=f"{model} forecast",
-                             line=dict(color=ORANGE, width=2.6), mode="lines+markers+text",
-                             text=[f"{v:.0f}" for v in g["forecast_confirmed"]], textposition="top center"))
-    fig.add_vline(x=nat["week_start"].iloc[-1].timestamp() * 1000, line_dash="dash", line_color=AMBER)
-    fig.update_layout(title=f"{model}: weekly confirmed cases, last 6 months and 8-week forecast",
+                            fillcolor="rgba(192,88,0,0.22)", line=dict(width=0),
+                            name="95% interval"))
+    fig.add_trace(go.Scatter(x=g["target_week_start"], y=g["forecast_confirmed"],
+                            name=f"{model} forecast",
+                            line=dict(color=colour, width=2.6),
+                            mode="lines+markers+text",
+                            text=[f"{v:.0f}" for v in g["forecast_confirmed"]],
+                            textposition="top center", textfont=dict(color=BROWN)))
+    fig.add_vline(x=nat["week_start"].iloc[-1], line_dash="dash", line_color=AMBER)
+    fig.update_layout(title=f"{model}: last 26 weeks and 8-week forecast",
                       xaxis_title="Week starting", yaxis_title="Confirmed cases")
     st.plotly_chart(style_fig(fig, 430), width="stretch")
 
     cols = st.columns(3)
     for col, h in zip(cols, (1, 4, 8)):
         r = g[g["horizon"] == h].iloc[0]
-        col.metric(f"Week +{h}", f"{r['forecast_confirmed']:.0f}",
-                   f"95% CI {r['lower_95']:.0f}–{r['upper_95']:.0f}")
+        col.metric(f"+{h} weeks: {int(r['target_year'])} W{int(r['target_week']):02d}",
+                   f"{r['forecast_confirmed']:.0f}",
+                   f"95% interval {r['lower_95']:.0f}–{r['upper_95']:.0f}")
+
     show = g[["target_year", "target_week", "forecast_confirmed", "lower_95", "upper_95"]].copy()
     show.columns = ["Year", "Epi week", "Forecast confirmed", "Lower 95%", "Upper 95%"]
     st.dataframe(show, hide_index=True, width="stretch")
-    st.caption("Forecasts are fitted to the national confirmed series through 2026 W48. The eight "
-               "target weeks are 2026 W49–W53 and 2027 W1–W3, so +4 weeks is 2026 W52 and +8 weeks is 2027 W3. "
-              "Select the model in the sidebar; the Ensemble averages ARIMA, SARIMA and Prophet.")
+    st.caption("Target weeks are 2026 W49–W53 and 2027 W1–W3 (2026 has 53 ISO weeks), so "
+               "+4 weeks is 2026 W52 and +8 weeks is 2027 W3. The Ensemble averages ARIMA, "
+               "SARIMA and Prophet.")
 
 
 def tab_rt(d: dict) -> None:
-    st.subheader("Effective reproduction number (Rt)")
     rt = d["rt"].dropna(subset=["rt_mean"]).copy()
     last = rt.iloc[-1]
     cols = st.columns(3)
-    cols[0].metric("Latest Rt (week ending 2026 W48)", f"{last['rt_mean']:.2f}",
-                   f"95% CrI {last['rt_lower']:.2f}–{last['rt_upper']:.2f}")
-    cols[1].metric("Weeks with Rt lower bound > 1", f"{int(rt['rt_above_1'].sum())}",
+    cols[0].metric("Latest Rt, 2026 W48", f"{last['rt_mean']:.2f}",
+                   f"95% credible interval {last['rt_lower']:.2f}–{last['rt_upper']:.2f}")
+    cols[1].metric("Weeks with lower bound > 1", f"{int(rt['rt_above_1'].sum())}",
                    f"of {len(rt)} estimated weeks")
-    cols[2].metric("Highest posterior mean Rt", f"{rt['rt_mean'].max():.2f}",
-                   f"{int(rt.loc[rt['rt_mean'].idxmax(), 'epi_year'])} W{int(rt.loc[rt['rt_mean'].idxmax(), 'epi_week'])}")
+    peak = rt.loc[rt["rt_mean"].idxmax()]
+    cols[2].metric("Highest posterior mean", f"{peak['rt_mean']:.2f}",
+                   f"{int(peak['epi_year'])} W{int(peak['epi_week'])}")
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=rt["week_start"], y=rt["rt_upper"], line=dict(width=0), showlegend=False, hoverinfo="skip"))
+    fig.add_trace(go.Scatter(x=rt["week_start"], y=rt["rt_upper"], line=dict(width=0),
+                            showlegend=False, hoverinfo="skip"))
     fig.add_trace(go.Scatter(x=rt["week_start"], y=rt["rt_lower"], fill="tonexty",
-                             fillcolor="rgba(192,88,0,0.22)", line=dict(width=0), name="95% credible interval"))
-    fig.add_trace(go.Scatter(x=rt["week_start"], y=rt["rt_mean"], name="Posterior mean Rt (4-week window)",
-                             line=dict(color=AMBER, width=2)))
-    fig.add_hline(y=1, line_dash="dash", line_color=BROWN, annotation_text="Rt = 1")
-    fig.update_layout(title="Time-varying reproduction number, renewal-equation estimator (EpiEstim equivalent)",
-                      xaxis_title="Week", yaxis_title="Rt", yaxis=dict(range=[0, min(4, rt["rt_upper"].quantile(0.99) * 1.1)]))
+                            fillcolor="rgba(192,88,0,0.22)", line=dict(width=0),
+                            name="95% credible interval"))
+    fig.add_trace(go.Scatter(x=rt["week_start"], y=rt["rt_mean"],
+                            name="Posterior mean Rt (4-week window)",
+                            line=dict(color=AMBER, width=2)))
+    fig.add_hline(y=1, line_dash="dash", line_color=BROWN, annotation_text="Rt = 1",
+                  annotation_position="top left")
+    fig.update_layout(title="Time-varying reproduction number (renewal equation)",
+                      xaxis_title="Week", yaxis_title="Rt")
     st.plotly_chart(style_fig(fig, 430), width="stretch")
-    st.caption("Serial interval: gamma with mean 12 days (SD 5 days), discretised on lags 1–10 weeks; "
-               "Gamma(1,1) prior with mean 1; 4-week trailing window. Lower bound > 1 marks sustained increase.")
+    st.caption("Serial interval: gamma with mean 12 days (SD 5 days), discretised on lags 1–10 "
+               "weeks; Gamma(1,1) prior with mean 1; 4-week trailing window. A lower bound above 1 "
+               "marks sustained increase.")
 
 
-def tab_evaluation(d: dict, model: str) -> None:
-    st.subheader("Walk-forward forecast evaluation")
+def tab_evaluation(d: dict) -> None:
     m = d["metrics"].copy()
     m["horizon_label"] = m["horizon_weeks"].astype(str) + " weeks"
-    st.markdown("Rolling origins every 4 weeks from 2025 W1 to 2026 W40 (23 origins), refitting each model "
-                "at every origin. Metrics are computed separately for 4-week and 8-week horizons.")
-    fig = px.bar(m, x="WAPE_pct", y="model", color="horizon_label", barmode="group", orientation="h",
-                 color_discrete_map={"4 weeks": AMBER, "8 weeks": ORANGE},
+    st.markdown("Rolling origins every 4 weeks from 2025 W1 to 2026 W40 (23 origins), refitting "
+                "each model at every origin. Metrics are computed separately for 4-week and "
+                "8-week horizons.")
+    fig = px.bar(m, x="WAPE_pct", y="model", color="horizon_label", barmode="group",
+                 orientation="h", color_discrete_map={"4 weeks": AMBER, "8 weeks": ORANGE},
                  labels={"WAPE_pct": "WAPE (%)", "model": "", "horizon_label": "Horizon"},
                  title="Weighted absolute percentage error by model and horizon",
                  hover_data=["MAE", "RMSE", "MASE"])
     fig.update_yaxes(categoryorder="array", categoryarray=list(reversed(MODEL_ORDER)))
-    st.plotly_chart(style_fig(fig, 380), width="stretch")
+    st.plotly_chart(style_fig(fig, 400), width="stretch")
 
     left, right = st.columns([1, 1])
     for col, h in zip((left, right), (4, 8)):
         with col:
             sub = m[m["horizon_weeks"] == h].sort_values("WAPE_pct")
-            show = sub[["model", "MAE", "RMSE", "WAPE_pct", "MASE", "mean_error", "n_origins"]].copy()
+            show = sub[["model", "MAE", "RMSE", "WAPE_pct", "MASE", "mean_error",
+                        "n_origins"]].copy()
             show.columns = ["Model", "MAE", "RMSE", "WAPE %", "MASE", "Mean error", "Origins"]
             st.markdown(f"**{h}-week horizon**")
             st.dataframe(show, hide_index=True, width="stretch", height=270)
-    st.caption("WAPE = sum(|error|) / sum(actual). MASE scales by the in-sample seasonal-naive MAE at each origin. "
-               f"Sidebar model selection: {model}.")
+    st.caption("WAPE = sum(|error|) / sum(actual). MASE scales by the in-sample seasonal-naive "
+               "MAE at each origin. Mean error is forecast minus actual.")
 
 
 def tab_scenarios(d: dict) -> None:
-    st.subheader("8-week transmission scenarios")
     sc = d["scenarios"]
-    nat = d["nat"]
-    hist = nat.tail(16)
+    hist = d["nat"].tail(16)
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=hist["week_start"], y=hist["confirmed_clean"], name="Reported",
-                             line=dict(color=BROWN, width=2.2), mode="lines+markers"))
-    colours = {"Baseline": AMBER, "Increasing transmission": ORANGE, "Declining transmission": "#7A6A53"}
+                            line=dict(color=BROWN, width=2.2), mode="lines+markers"))
+    styles = {
+        "Baseline": dict(color=AMBER, dash="solid"),
+        "Increasing transmission": dict(color=ORANGE, dash="solid"),
+        "Declining transmission": dict(color="#7A6A53", dash="dash"),
+    }
     for name, g in sc.groupby("scenario", sort=False):
         g = g.sort_values("horizon")
-        label = f"{name} (Rt {g['rt_assumed'].iloc[0]:.2f})"
-        fig.add_trace(go.Scatter(x=g["target_week_start"], y=g["projected_confirmed"], name=label,
-                                 line=dict(color=colours[name], width=2.4), mode="lines+markers",
-                                 fill="tozeroy", fillcolor="rgba(192,88,0,0.06)" if name == "Increasing transmission" else None))
-    fig.update_layout(title="Renewal-equation projections from 2026 W48 under three Rt assumptions",
+        style = styles[name]
+        fig.add_trace(go.Scatter(
+            x=g["target_week_start"], y=g["projected_confirmed"],
+            name=f"{name} (Rt {g['rt_assumed'].iloc[0]:.2f})",
+            line=dict(color=style["color"], width=2.4, dash=style["dash"]),
+            mode="lines+markers"))
+    fig.update_layout(title="Projections from 2026 W48 under three Rt assumptions",
                       xaxis_title="Week starting", yaxis_title="Projected confirmed cases")
     st.plotly_chart(style_fig(fig, 430), width="stretch")
-    show = d["scen_sum"][["scenario", "rt_assumed", "total_4w", "total_8w", "peak_target", "peak_projected", "description"]].copy()
-    show.columns = ["Scenario", "Rt assumed", "4-week total", "8-week total", "Peak week", "Peak weekly cases", "Assumption"]
+    show = d["scen_sum"][["scenario", "rt_assumed", "total_4w", "total_8w", "peak_target",
+                          "peak_projected", "description"]].copy()
+    show.columns = ["Scenario", "Rt assumed", "4-week total", "8-week total", "Peak week",
+                    "Peak weekly cases", "Assumption"]
     st.dataframe(show, hide_index=True, width="stretch")
-    st.caption("Baseline holds the latest posterior mean Rt at its 2026 W48 value. Increasing assumes Rt rises to 1.5; "
-               "declining assumes control lowers Rt to 0.9. Projections use the same serial interval as the Rt estimates.")
+    st.caption("Baseline holds the latest posterior mean Rt at its 2026 W48 value. Increasing "
+               "assumes Rt rises to 1.5; declining assumes control lowers Rt to 0.9. Projections "
+               "use the same serial interval as the Rt estimates.")
 
 
 def main() -> None:
-    st.set_page_config(page_title="Lassa Fever in Nigeria | Outbreak Forecasting", layout="wide",
-                       initial_sidebar_state="expanded")
+    st.set_page_config(page_title="Lassa fever in Nigeria | Outbreak Forecasting",
+                       layout="wide", initial_sidebar_state="expanded")
     d = load_data()
     st.markdown(
         f"""
         <style>
-        .stApp {{ background: white; color: {BROWN}; }}
+        .stApp {{ background: #FFFFFF; color: {BROWN}; }}
         section[data-testid="stSidebar"] {{ background: {CREAM}; }}
+        section[data-testid="stSidebar"] p, section[data-testid="stSidebar"] label,
+        section[data-testid="stSidebar"] h2 {{ color: {BROWN}; }}
         h1, h2, h3 {{ color: {AMBER}; }}
-        div[data-testid="stMetric"] {{ background: {CREAM}; border-left: 4px solid {ORANGE}; padding: 10px 12px; }}
+        div[data-testid="stMetric"] {{ background: {CREAM}; border: 1px solid #E4D5B2;
+            border-left: 4px solid {ORANGE}; border-radius: 4px; padding: 10px 12px; }}
+        div[data-testid="stMetricLabel"] p {{ color: #5A4630; }}
+        div[data-testid="stMetricValue"] {{ color: {BROWN}; }}
+        button[data-baseweb="tab"] {{ color: #5A4630; }}
+        button[data-baseweb="tab"][aria-selected="true"] {{ color: {ORANGE}; }}
         </style>
         """, unsafe_allow_html=True)
-    st.title("Lassa fever in Nigeria: 2021–2026 outbreak analysis and 4–8 week forecasts")
-    st.caption("NCDC weekly situation reports · 296 weekly reports · 36 states and the FCT · forecasts from 2026 W48")
+    st.title("Lassa fever in Nigeria, 2021–2026")
+    st.caption("NCDC weekly situation reports · latest report 2026 W48 · 36 states and the FCT")
 
     with st.sidebar:
         st.header("Filters")
-        disease = st.selectbox("Disease", ["Lassa fever"], index=0,
-                               help="This project covers Lassa fever; the control keeps the dashboard pattern reusable.")
-        state_focus = st.selectbox("State focus", ["All states (national)"] + d["burden"]["state"].tolist(), index=0)
-        period = st.selectbox("Period", ["Full window (2021–2026)", "2024–2026", "2025–2026", "2026 year to date"], index=0)
-        model = st.selectbox("Forecast model", ["Ensemble", "SARIMA", "ARIMA", "Prophet", "Seasonal naive", "Naive"], index=0)
-        st.markdown("---")
-        st.markdown(f"**Disease:** {disease}  \n**Latest report:** 2026 W48  \n**Source:** ncdc.gov.ng")
-        st.markdown("Palette: `#713600`, `#C05800`, `#FDFBD4`, `#38240D`")
+        st.selectbox("Disease", ["Lassa fever"], index=0)
+        state_focus = st.selectbox("State focus",
+                                   ["All states (national)"] + d["burden"]["state"].tolist(),
+                                   index=0)
+        period = st.selectbox("Period", ["Full window (2021–2026)", "2024–2026", "2025–2026",
+                                         "2026 year to date"], index=0)
+        model = st.selectbox("Forecast model",
+                             ["Ensemble", "SARIMA", "ARIMA", "Prophet", "Seasonal naive", "Naive"],
+                             index=0)
+        st.divider()
+        st.caption("Latest report: 2026 W48")
+        st.caption("Source: ncdc.gov.ng")
 
     nat_f = filter_years(d["nat"], period)
-    tabs = st.tabs(["National overview", "Epidemic curves", "State map & incidence", "Seasonality",
-                    "Forecasts", "Rt", "Model evaluation", "Scenarios"])
+    tabs = st.tabs(["National overview", "Epidemic curves", "State map & incidence",
+                    "Seasonality", "Forecasts", "Rt", "Model evaluation", "Scenarios"])
     with tabs[0]:
-        tab_overview(d, nat_f, period)
+        tab_overview(d, nat_f)
     with tabs[1]:
         tab_curves(d, state_focus, period)
     with tabs[2]:
@@ -443,7 +510,7 @@ def main() -> None:
     with tabs[5]:
         tab_rt(d)
     with tabs[6]:
-        tab_evaluation(d, model)
+        tab_evaluation(d)
     with tabs[7]:
         tab_scenarios(d)
 

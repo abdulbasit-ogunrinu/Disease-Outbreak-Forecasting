@@ -333,7 +333,7 @@ Under the baseline assumption, projected weekly confirmed cases rise from 25.0 i
 
 ## 12. Dashboard
 
-`src/dashboard/app.py` is a Streamlit application styled with the project palette (`#713600`, `#C05800`, `#FDFBD4`, `#38240D`). Run it from the project root:
+`src/dashboard/app.py` is a Streamlit application styled with the project palette (`#713600`, `#C05800`, `#FDFBD4`, `#38240D`); the widget theme is set in `.streamlit/config.toml`. Run it from the project root:
 
 ```bash
 streamlit run src/dashboard/app.py

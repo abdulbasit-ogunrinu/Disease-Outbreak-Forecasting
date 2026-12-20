@@ -15,8 +15,8 @@ data/raw/_*.txt
 data/interim/*
 !data/interim/national_weekly_as_reported.csv
 
-# Streamlit
-.streamlit/
+# Streamlit (only local secrets are ignored; config.toml is part of the project)
+.streamlit/secrets.toml
 
 # OS / editors
 .DS_Store
