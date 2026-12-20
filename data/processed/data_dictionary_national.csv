@@ -1,0 +1,26 @@
+column,description
+epi_year,Calendar year of the epidemiological week
+epi_week,NCDC epidemiological week number (1-52; 2026 ends at week 48)
+week_start,"Start date (Monday) of the reporting week; printed date where available, otherwise ISO week Monday"
+week_end,End date (Sunday) of the reporting week
+date,Alias of week_start as a datetime
+confirmed_reported,Current-week confirmed cases in the report's Table 1; blank when the week is unreported
+confirmed_clean,"Analysis-ready weekly confirmed cases: reported value, or imputed from cumulative totals for unreported weeks"
+confirmed_source,"reported, imputed_from_cumulative, or missing"
+confirmed_is_reported_zero,True when the report was available and reported zero confirmed cases
+suspected_reported / suspected_clean / suspected_source,Same structure for suspected cases
+deaths_reported / deaths_clean / deaths_source,Same structure for deaths among confirmed cases
+probable_reported / probable_clean,Suspected cases classified as probable where reported
+cum_confirmed_reported,Year-to-date confirmed cases as printed in the report's cumulative row
+cum_suspected_reported / cum_deaths_reported / cum_probable_reported,Other year-to-date cumulative indicators
+cum_cfr_reported,Cumulative case fatality ratio (%) as printed
+cum_states_reported / cum_lgas_reported,"Cumulative number of states and LGAs affected, as printed"
+current_cfr_reported / current_states_reported / current_lgas_reported,Current-week CFR and affected jurisdictions
+prev_cum_*,"Same-period cumulative values for the previous year, as printed in the same report"
+report_available,True when a parsed sitrep exists for the epidemiological week
+source_pdf,File name of the parsed NCDC PDF
+pdf_url,URL of the PDF on ncdc.gov.ng
+confirmed_cum_increment,Week-on-week increase in the reported cumulative confirmed total
+confirmed_reported_minus_increment,Reported current-week confirmed cases minus cumulative increment; non-zero values mark retrospective revisions or gaps
+confirmed_revision_flag,"consistent, revision_or_gap, or not_computable"
+confirmed_weekly / suspected_weekly / deaths_weekly / probable_weekly,Convenience aliases of the *_clean columns

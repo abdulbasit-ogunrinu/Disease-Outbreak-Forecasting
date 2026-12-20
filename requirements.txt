@@ -1,0 +1,30 @@
+# Core data handling
+numpy==2.2.6
+pandas==2.3.3
+scipy==1.18.1
+pyarrow==26.0.1
+
+# Time series and forecasting
+statsmodels==0.15.0
+prophet==1.6.0
+
+# Figures and dashboard
+matplotlib==3.11.2
+plotly==7.2.0
+streamlit==1.68.0
+geopandas==1.2.1
+shapely==2.2.0
+
+# PDF download and table OCR
+requests==2.34.2
+beautifulsoup4==4.15.0
+lxml==6.2.1
+pypdfium2==5.15.2
+pdfplumber==0.11.11
+rapidocr-onnxruntime==1.2.3
+pillow==13.0.0
+
+# Notebooks
+nbformat==5.11.1
+nbconvert==7.18.0
+ipykernel==7.4.0

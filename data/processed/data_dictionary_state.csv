@@ -1,0 +1,14 @@
+column,description
+epi_year,Calendar year of the epidemiological week
+epi_week,NCDC epidemiological week (1-52; 2026 ends at week 48)
+week_start / week_end,Monday-Sunday dates of the reporting week
+state,One of Nigeria's 36 states plus the FCT
+confirmed_clean / suspected_clean / deaths_clean / probable_clean,"Analysis-ready weekly state counts (reported current-week values, or imputed for missing table weeks)"
+confirmed_reported / suspected_reported / deaths_reported / probable_reported,Current-week values as printed; blank when imputed
+confirmed_source / suspected_source / deaths_source / probable_source,"reported, reported_absent_zero, imputed_from_cumulative, imputed_edge, or missing"
+cum_confirmed / cum_suspected / cum_deaths / cum_probable,Year-to-date cumulative counts printed in the same Table 3 row
+cur_confirmed / cur_suspected / cur_deaths / cur_probable / cur_hcw,Raw current-week columns as extracted from Table 3
+report_file,Source NCDC PDF from which the state-week was extracted
+report_ok,True when a clean Table 3 extraction exists for the week
+report_clean,True when state rows reconciled to the printed Total row and all state names resolved
+source,"Origin of the row: reported, reported_absent_zero, imputed_from_cumulative, imputed_edge, or missing"
