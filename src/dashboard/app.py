@@ -7,6 +7,7 @@ Run from the project root:
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -40,6 +41,25 @@ MODEL_COLOURS = {
     "SARIMA": ORANGE, "Prophet": "#8C2B00", "Ensemble": BROWN,
 }
 STATE_COLOURS = [BROWN, ORANGE, AMBER, TAN, "#8C2B00", "#7A6A53"]
+
+
+def plotly_geojson(geo: dict) -> dict:
+    """Reverse GeoJSON ring order for Plotly's d3-geo renderer.
+
+    d3-geo interprets winding on the sphere: the counter-clockwise exterior
+    rings required by RFC 7946 (and used by geoBoundaries) are drawn as the
+    complement, filling the whole map except the state. Clockwise rings render
+    the state itself, so each ring is reversed here. The source file on disk
+    stays unchanged.
+    """
+    for feature in geo["features"]:
+        geom = feature["geometry"]
+        if geom["type"] == "Polygon":
+            geom["coordinates"] = [ring[::-1] for ring in geom["coordinates"]]
+        elif geom["type"] == "MultiPolygon":
+            geom["coordinates"] = [[ring[::-1] for ring in poly]
+                                   for poly in geom["coordinates"]]
+    return geo
 
 
 def style_fig(fig: go.Figure, height: int | None = None) -> go.Figure:
@@ -85,7 +105,7 @@ def load_data():
     geo = json.loads((EXTERNAL / "nga_adm1_geoboundaries.geojson").read_text(encoding="utf-8"))
     return dict(nat=nat, state=state, annual=annual, burden=burden, season=season,
                 metrics=metrics, rt=rt, fc=fc, scenarios=scenarios, scen_sum=scen_sum,
-                state_fc=state_fc, state_sum=state_sum, geo=geo)
+                state_fc=state_fc, state_sum=state_sum, geo=plotly_geojson(geo))
 
 
 def filter_years(df: pd.DataFrame, period: str) -> pd.DataFrame:
@@ -112,7 +132,7 @@ def kpi_row(nat: pd.DataFrame) -> None:
     cols[2].metric("Suspected, latest week", f"{int(last['suspected_clean'])}")
     cols[3].metric("Deaths / cumulative CFR",
                    f"{int(last['cum_deaths_reported'])} / {last['cum_cfr_reported']:.1f}%",
-                   f"weekly death sum {int(ytd['deaths_clean'].sum())}")
+                   f"{int(ytd['deaths_clean'].sum())} in weekly reports")
 
 
 def tab_overview(d: dict, nat_f: pd.DataFrame) -> None:
@@ -168,8 +188,7 @@ def tab_overview(d: dict, nat_f: pd.DataFrame) -> None:
                         "CFR cumulative %", "Peak week", "Peak confirmed"]
         st.dataframe(show, hide_index=True, width="stretch")
 
-    st.caption("296 of 308 weeks have an NCDC report; the other 12 are imputed from cumulative "
-               "totals and flagged in the processed data.")
+    st.caption("296 of 308 weeks have an NCDC report; the other 12 are imputed from cumulative totals.")
 
 
 def tab_curves(d: dict, state_focus: str, period: str) -> None:
@@ -244,6 +263,65 @@ def tab_curves(d: dict, state_focus: str, period: str) -> None:
                     "map and table but not the forecast set.")
 
 
+def monthly_state_rates(state: pd.DataFrame, burden: pd.DataFrame) -> pd.DataFrame:
+    """Confirmed cases per 100,000 by state (rows) and month (columns)."""
+    s = state.copy()
+    s["month"] = s["week_start"].dt.to_period("M")
+    counts = s.groupby(["month", "state"], as_index=False)["confirmed_clean"].sum()
+    months = pd.period_range(counts["month"].min(), counts["month"].max(), freq="M")
+    wide = (counts.pivot(index="state", columns="month", values="confirmed_clean")
+            .reindex(columns=months).fillna(0.0))
+    pop = burden.set_index("state")["population_2022"]
+    rates = wide.div(pop, axis=0).mul(1e5).round(3)
+    return rates.reindex(burden["state"])
+
+
+def animated_map(state: pd.DataFrame, burden: pd.DataFrame, geo: dict) -> go.Figure:
+    """Monthly choropleth with play/pause and a month slider."""
+    rates = monthly_state_rates(state, burden)
+    months = list(rates.columns)
+    locations = [STATE_TO_GEO.get(s, s) for s in rates.index]
+    zmax = max(0.1, math.ceil(float(rates.max().max()) * 10) / 10)
+    scale = [[0, SAND], [0.15, "#E7B76A"], [0.4, ORANGE], [0.7, AMBER], [1, BROWN]]
+    fig = go.Figure(go.Choropleth(
+        geojson=geo, locations=locations, z=rates[months[0]],
+        featureidkey="properties.shapeName", colorscale=scale,
+        zmin=0, zmax=zmax, marker_line_color="white", marker_line_width=0.5,
+        colorbar=dict(title="per 100k", thickness=14, len=0.6),
+        hovertemplate="%{location}<br>%{z:.2f} per 100k<extra></extra>"))
+    fig.frames = [
+        go.Frame(name=str(m), data=[go.Choropleth(locations=locations, z=rates[m])])
+        for m in months
+    ]
+    steps = [dict(
+        args=[[str(m)], dict(frame=dict(duration=250, redraw=True), mode="immediate",
+                            transition=dict(duration=250, easing="cubic-in-out"))],
+        label=m.to_timestamp().strftime("%b %Y") if i % 6 == 0 or i == len(months) - 1 else "",
+        method="animate") for i, m in enumerate(months)]
+    fig.update_layout(
+        title="Monthly confirmed incidence per 100,000, 2021–2026",
+        height=620,
+        margin=dict(l=0, r=0, t=95, b=10),
+        updatemenus=[dict(
+            type="buttons", direction="left", x=0.0, y=1.16, xanchor="left", yanchor="top",
+            showactive=False, pad=dict(t=0, r=8),
+            buttons=[
+                dict(label="Play", method="animate",
+                     args=[None, dict(frame=dict(duration=250, redraw=True), fromcurrent=True,
+                                      transition=dict(duration=250, easing="cubic-in-out"))]),
+                dict(label="Pause", method="animate",
+                     args=[[None], dict(frame=dict(duration=0, redraw=False), mode="immediate",
+                                        transition=dict(duration=0))]),
+            ])],
+        sliders=[dict(active=0,
+                      currentvalue=dict(prefix="Month: ", xanchor="center", visible=True,
+                                        font=dict(size=13, color=BROWN)),
+                      steps=steps, pad=dict(t=30, b=0), len=0.98, x=0.01,
+                      ticklen=0, font=dict(size=10, color=BROWN))])
+    fig.update_geos(fitbounds="locations", visible=False, bgcolor="white")
+    return fig
+
+
 def tab_map(d: dict) -> None:
     burden = d["burden"].copy()
     burden["geo_name"] = burden["state"].replace(STATE_TO_GEO)
@@ -276,14 +354,19 @@ def tab_map(d: dict) -> None:
         fig2.update_coloraxes(showscale=False)
         st.plotly_chart(style_fig(fig2, 500), width="stretch")
 
+    anim = style_fig(animated_map(d["state"], burden, d["geo"]))
+    anim.update_layout(height=620, margin=dict(l=0, r=0, t=95, b=10))
+    st.plotly_chart(anim, width="stretch")
+    st.caption("Confirmed cases per 100,000 residents by month. Drag the slider or press Play.")
+
     show = burden.sort_values("confirmed_2026_ytd", ascending=False)[
         ["state", "confirmed_2026_ytd", "share_confirmed_2026_pct", "deaths_2026_ytd",
          "population_2022", "confirmed_rate_2026_per_100k", "confirmed_rate_2021_2025_per_100k"]]
     show.columns = ["State", "Confirmed 2026 YTD", "Share 2026 %", "Deaths 2026 YTD",
                     "Population 2022", "Rate 2026 /100k", "Rate 2021–25 (5 y) /100k"]
     st.dataframe(show, hide_index=True, width="stretch", height=380)
-    st.caption("Boundaries: geoBoundaries gbOpen NGA ADM1 (GRID3, CC BY 4.0). Population: 2022 "
-               "NPC/NBS projection compiled by CityPopulation. Rates use the full state population.")
+    st.caption("Boundaries: geoBoundaries gbOpen NGA ADM1 (GRID3, CC BY 4.0). Population: "
+               "2022 NPC/NBS projection via CityPopulation.")
 
 
 def tab_seasonality(d: dict, period: str) -> None:
@@ -322,8 +405,7 @@ def tab_seasonality(d: dict, period: str) -> None:
                    color_discrete_sequence=[AMBER, ORANGE, BROWN, TAN, "#8C2B00", "#7A6A53"])
     fig2.update_layout(xaxis=dict(range=[0.5, 52.5], dtick=4))
     st.plotly_chart(style_fig(fig2, 400), width="stretch")
-    st.caption("Cases peak in the dry season, mostly January–March. The profile averages complete "
-               "years (2021–2025) unless only 2026 is selected.")
+    st.caption("Profile averages complete years (2021–2025) unless only 2026 is selected.")
 
 
 def tab_forecasts(d: dict, model: str) -> None:
@@ -362,9 +444,8 @@ def tab_forecasts(d: dict, model: str) -> None:
     show = g[["target_year", "target_week", "forecast_confirmed", "lower_95", "upper_95"]].copy()
     show.columns = ["Year", "Epi week", "Forecast confirmed", "Lower 95%", "Upper 95%"]
     st.dataframe(show, hide_index=True, width="stretch")
-    st.caption("Target weeks are 2026 W49–W53 and 2027 W1–W3 (2026 has 53 ISO weeks), so "
-               "+4 weeks is 2026 W52 and +8 weeks is 2027 W3. The Ensemble averages ARIMA, "
-               "SARIMA and Prophet.")
+    st.caption("Target weeks: 2026 W49–W53 and 2027 W1–W3 (2026 has 53 ISO weeks). "
+               "Ensemble = mean of ARIMA, SARIMA and Prophet.")
 
 
 def tab_rt(d: dict) -> None:
@@ -392,9 +473,8 @@ def tab_rt(d: dict) -> None:
     fig.update_layout(title="Time-varying reproduction number (renewal equation)",
                       xaxis_title="Week", yaxis_title="Rt")
     st.plotly_chart(style_fig(fig, 430), width="stretch")
-    st.caption("Serial interval: gamma with mean 12 days (SD 5 days), discretised on lags 1–10 "
-               "weeks; Gamma(1,1) prior with mean 1; 4-week trailing window. A lower bound above 1 "
-               "marks sustained increase.")
+    st.caption("Serial interval: gamma, mean 12 days (SD 5), lags 1–10 weeks. "
+               "Gamma(1,1) prior; 4-week trailing window.")
 
 
 def tab_evaluation(d: dict) -> None:
@@ -420,8 +500,8 @@ def tab_evaluation(d: dict) -> None:
             show.columns = ["Model", "MAE", "RMSE", "WAPE %", "MASE", "Mean error", "Origins"]
             st.markdown(f"**{h}-week horizon**")
             st.dataframe(show, hide_index=True, width="stretch", height=270)
-    st.caption("WAPE = sum(|error|) / sum(actual). MASE scales by the in-sample seasonal-naive "
-               "MAE at each origin. Mean error is forecast minus actual.")
+    st.caption("WAPE = sum(|error|) / sum(actual). MASE uses the in-sample seasonal-naive MAE. "
+               "Mean error = forecast − actual.")
 
 
 def tab_scenarios(d: dict) -> None:
@@ -451,9 +531,8 @@ def tab_scenarios(d: dict) -> None:
     show.columns = ["Scenario", "Rt assumed", "4-week total", "8-week total", "Peak week",
                     "Peak weekly cases", "Assumption"]
     st.dataframe(show, hide_index=True, width="stretch")
-    st.caption("Baseline holds the latest posterior mean Rt at its 2026 W48 value. Increasing "
-               "assumes Rt rises to 1.5; declining assumes control lowers Rt to 0.9. Projections "
-               "use the same serial interval as the Rt estimates.")
+    st.caption("Baseline: latest Rt held constant. Increasing: Rt 1.5. Declining: Rt 0.9. "
+               "Same serial interval as the Rt estimates.")
 
 
 def main() -> None:
@@ -469,15 +548,17 @@ def main() -> None:
         section[data-testid="stSidebar"] h2 {{ color: {BROWN}; }}
         h1, h2, h3 {{ color: {AMBER}; }}
         div[data-testid="stMetric"] {{ background: {CREAM}; border: 1px solid #E4D5B2;
-            border-left: 4px solid {ORANGE}; border-radius: 4px; padding: 10px 12px; }}
+            border-left: 4px solid {ORANGE}; border-radius: 4px; padding: 10px 12px;
+            transition: box-shadow .2s ease; }}
+        div[data-testid="stMetric"]:hover {{ box-shadow: 0 3px 12px rgba(56, 36, 13, .14); }}
         div[data-testid="stMetricLabel"] p {{ color: #5A4630; }}
         div[data-testid="stMetricValue"] {{ color: {BROWN}; }}
-        button[data-baseweb="tab"] {{ color: #5A4630; }}
+        button[data-baseweb="tab"] {{ color: #5A4630; transition: color .2s ease; }}
         button[data-baseweb="tab"][aria-selected="true"] {{ color: {ORANGE}; }}
         </style>
         """, unsafe_allow_html=True)
     st.title("Lassa fever in Nigeria, 2021–2026")
-    st.caption("NCDC weekly situation reports · latest report 2026 W48 · 36 states and the FCT")
+    st.caption("NCDC weekly situation reports. Latest report: 2026 W48.")
 
     with st.sidebar:
         st.header("Filters")

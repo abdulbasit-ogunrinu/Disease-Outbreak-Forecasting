@@ -339,7 +339,7 @@ Under the baseline assumption, projected weekly confirmed cases rise from 25.0 i
 streamlit run src/dashboard/app.py
 ```
 
-Sidebar filters: disease (Lassa fever), state focus (national or any of the 36 states/FCT), period (full window, 2024–2026, 2025–2026 or 2026 to date) and forecast model. Tabs cover the national overview, epidemic curves, state map and incidence ranking, seasonality, 4- and 8-week forecasts, Rt, walk-forward evaluation and scenarios. The dashboard reads the processed CSVs in `data/processed`, tables in `outputs/tables`, forecasts in `outputs/forecasts` and the boundary GeoJSON in `data/external`.
+Sidebar filters: disease (Lassa fever), state focus (national or any of the 36 states/FCT), period (full window, 2024–2026, 2025–2026 or 2026 to date) and forecast model. Tabs cover the national overview, epidemic curves, state map and incidence ranking, seasonality, 4- and 8-week forecasts, Rt, walk-forward evaluation and scenarios. The state tab includes an animated monthly map with Play/Pause and a month slider. The dashboard reads the processed CSVs in `data/processed`, tables in `outputs/tables`, forecasts in `outputs/forecasts` and the boundary GeoJSON in `data/external`.
 
 ## 13. Limitations
 
