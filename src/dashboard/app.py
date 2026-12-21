@@ -145,17 +145,21 @@ def kpi_row(nat: pd.DataFrame) -> None:
     diff = int(ytd["confirmed_clean"].sum() - prev["confirmed_clean"].sum())
     cols = st.columns(4)
     cols[0].metric("Confirmed, 2026 W1–W48", f"{int(ytd['confirmed_clean'].sum()):,}",
-                   f"{diff:+,} vs 2025 same weeks")
+                   f"{diff:+,} vs 2025 same weeks", delta_color="off")
     cols[1].metric("Confirmed, latest week", f"{int(last['confirmed_clean'])}",
-                   f"{int(last['confirmed_clean'] - prior['confirmed_clean']):+} vs previous week")
-    cols[2].metric("Suspected, latest week", f"{int(last['suspected_clean'])}")
+                   f"{int(last['confirmed_clean'] - prior['confirmed_clean']):+} vs previous week",
+                   delta_color="off")
+    cols[2].metric("Suspected, latest week", f"{int(last['suspected_clean'])}",
+                   f"{int(last['suspected_clean'] - prior['suspected_clean']):+} vs previous week",
+                   delta_color="off")
     cols[3].metric("Deaths / cumulative CFR",
                    f"{int(last['cum_deaths_reported'])} / {last['cum_cfr_reported']:.1f}%",
                    f"{int(ytd['deaths_clean'].sum())} in weekly reports", delta_color="off")
 
 
 def tab_overview(d: dict, nat_f: pd.DataFrame) -> None:
-    kpi_row(d["nat"])
+    with st.container(key="kpi_cards"):
+        kpi_row(d["nat"])
     fig = make_subplots(
         rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.09,
         row_heights=[0.62, 0.38],
@@ -653,6 +657,18 @@ def main() -> None:
         div[data-testid="stColumn"]:nth-child(4) div[data-testid="stMetric"] {{ animation-delay: .21s; }}
         div[data-testid="stMetricLabel"] p {{ color: {AMBER}; font-weight: 500; }}
         div[data-testid="stMetricValue"] {{ color: {BROWN}; font-weight: 600; }}
+
+        .st-key-kpi_cards div[data-testid="stHorizontalBlock"] {{ align-items: stretch; }}
+        .st-key-kpi_cards div[data-testid="stColumn"] {{
+            display: flex; flex-direction: column;
+            flex: 1 1 0 !important; width: 0 !important; min-width: 0;
+        }}
+        .st-key-kpi_cards div[data-testid="stColumn"] > div {{ flex: 1 1 auto; }}
+        .st-key-kpi_cards div[data-testid="stMetric"] {{
+            flex: 1 1 auto; height: 100%; min-height: 116px;
+            display: flex; flex-direction: column; justify-content: center;
+            box-sizing: border-box;
+        }}
 
         div[data-testid="stPlotlyChart"] {{
             border-radius: 10px; animation: fadeIn .5s ease both;
