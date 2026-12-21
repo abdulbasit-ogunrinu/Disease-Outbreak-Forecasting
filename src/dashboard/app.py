@@ -24,23 +24,28 @@ OUTPUTS = ROOT / "outputs"
 TABLES = OUTPUTS / "tables"
 FORECASTS = OUTPUTS / "forecasts"
 
-# Project palette. Cream is only used behind dark text; data marks use the
-# darker shades and warm tints so that everything stays visible on white.
+# Project palette. Only these four colours are used; lighter series and fills
+# are alpha tints of the same colours so the palette stays intact.
 AMBER = "#713600"
 ORANGE = "#C05800"
 CREAM = "#FDFBD4"
 BROWN = "#38240D"
-TAN = "#D9A25F"
-SAND = "#F3E3C3"
-GRID = "#DCCDB4"
+
+ORANGE_MID = "rgba(192, 88, 0, 0.55)"
+AMBER_MID = "rgba(113, 54, 0, 0.55)"
+BROWN_MID = "rgba(56, 36, 13, 0.55)"
+GRID = "rgba(56, 36, 13, 0.14)"
+FONT = "Montserrat, Segoe UI, sans-serif"
+SEQ_SCALE = [[0, CREAM], [0.25, "rgba(192, 88, 0, 0.35)"],
+             [0.5, ORANGE], [0.75, AMBER], [1, BROWN]]
 
 STATE_TO_GEO = {"FCT": "Abuja Federal Capital Territory"}
 MODEL_ORDER = ["Naive", "Seasonal naive", "ARIMA", "SARIMA", "Prophet", "Ensemble"]
 MODEL_COLOURS = {
-    "Naive": "#9A8F82", "Seasonal naive": "#C9A66B", "ARIMA": AMBER,
-    "SARIMA": ORANGE, "Prophet": "#8C2B00", "Ensemble": BROWN,
+    "Naive": BROWN_MID, "Seasonal naive": AMBER_MID, "ARIMA": AMBER,
+    "SARIMA": ORANGE, "Prophet": ORANGE_MID, "Ensemble": BROWN,
 }
-STATE_COLOURS = [BROWN, ORANGE, AMBER, TAN, "#8C2B00", "#7A6A53"]
+STATE_COLOURS = [ORANGE, AMBER, BROWN, ORANGE_MID, AMBER_MID, BROWN_MID]
 
 
 def plotly_geojson(geo: dict) -> dict:
@@ -62,24 +67,38 @@ def plotly_geojson(geo: dict) -> dict:
     return geo
 
 
-def style_fig(fig: go.Figure, height: int | None = None) -> go.Figure:
+def style_fig(fig: go.Figure, height: int | None = None,
+              top: int = 70) -> go.Figure:
+    bottom = 88 if fig.layout.sliders else 45
     fig.update_layout(
         template="plotly_white",
-        colorway=[AMBER, ORANGE, BROWN, TAN, "#8C2B00", "#7A6A53"],
-        font=dict(color=BROWN, size=12, family="Segoe UI, Arial, sans-serif"),
-        title_font=dict(color=AMBER, size=16),
+        colorway=[ORANGE, AMBER, BROWN, ORANGE_MID, AMBER_MID, BROWN_MID],
+        font=dict(color=BROWN, size=12, family=FONT),
+        title_font=dict(color=AMBER, size=16, family=FONT),
         paper_bgcolor="white",
         plot_bgcolor="white",
-        margin=dict(l=55, r=25, t=70, b=45),
+        margin=dict(l=55, r=25, t=top, b=bottom),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0,
-                    bgcolor="rgba(255,255,255,0.75)"),
-        hoverlabel=dict(bgcolor=CREAM, font_color=BROWN, bordercolor=AMBER),
+                    bgcolor="rgba(255,255,255,0.75)", font=dict(family=FONT)),
+        hoverlabel=dict(bgcolor=CREAM, font=dict(color=BROWN, family=FONT),
+                        bordercolor=AMBER),
+        transition=dict(duration=350, easing="cubic-in-out"),
     )
-    fig.update_xaxes(gridcolor=GRID, zeroline=False, linecolor=GRID)
-    fig.update_yaxes(gridcolor=GRID, zeroline=False, linecolor=GRID)
+    fig.update_xaxes(gridcolor=GRID, zeroline=False, linecolor=GRID,
+                     tickfont=dict(family=FONT, color=BROWN),
+                     title_font=dict(family=FONT, color=BROWN))
+    fig.update_yaxes(gridcolor=GRID, zeroline=False, linecolor=GRID,
+                     tickfont=dict(family=FONT, color=BROWN),
+                     title_font=dict(family=FONT, color=BROWN))
     if height:
         fig.update_layout(height=height)
     return fig
+
+
+def show_fig(fig: go.Figure, height: int | None = None,
+             top: int = 70) -> None:
+    st.plotly_chart(style_fig(fig, height, top), width="stretch",
+                    config={"displayModeBar": False, "responsive": True})
 
 
 @st.cache_data
@@ -132,7 +151,7 @@ def kpi_row(nat: pd.DataFrame) -> None:
     cols[2].metric("Suspected, latest week", f"{int(last['suspected_clean'])}")
     cols[3].metric("Deaths / cumulative CFR",
                    f"{int(last['cum_deaths_reported'])} / {last['cum_cfr_reported']:.1f}%",
-                   f"{int(ytd['deaths_clean'].sum())} in weekly reports")
+                   f"{int(ytd['deaths_clean'].sum())} in weekly reports", delta_color="off")
 
 
 def tab_overview(d: dict, nat_f: pd.DataFrame) -> None:
@@ -153,7 +172,8 @@ def tab_overview(d: dict, nat_f: pd.DataFrame) -> None:
     fig.add_trace(go.Scatter(x=nat_f["week_start"], y=nat_f["suspected_clean"], name="Suspected",
                             line=dict(color=BROWN, width=1.6)), row=2, col=1)
     fig.add_trace(go.Bar(x=nat_f["week_start"], y=nat_f["deaths_clean"], name="Deaths",
-                        marker_color=TAN, marker_line_color=BROWN, marker_line_width=0.5),
+                        marker_color=ORANGE_MID, marker_line_color=BROWN,
+                        marker_line_width=0.5),
                   row=2, col=1, secondary_y=True)
     fig.update_yaxes(title_text="Confirmed", row=1, col=1)
     fig.update_yaxes(title_text="Suspected", row=2, col=1)
@@ -161,7 +181,7 @@ def tab_overview(d: dict, nat_f: pd.DataFrame) -> None:
                      showgrid=False, rangemode="tozero")
     fig.update_layout(title="Weekly national cases, 2021 W1–2026 W48", hovermode="x unified",
                       bargap=0.45)
-    st.plotly_chart(style_fig(fig, 540), width="stretch")
+    show_fig(fig, 540)
 
     annual = d["annual"]
     fig2 = go.Figure()
@@ -178,7 +198,7 @@ def tab_overview(d: dict, nat_f: pd.DataFrame) -> None:
                        yaxis2=dict(title="CFR (%)", overlaying="y", side="right",
                                    range=[0, 30], showgrid=False))
 
-    st.plotly_chart(style_fig(fig2, 400), width="stretch")
+    show_fig(fig2, 400)
     with st.expander("Annual summary table"):
         show = annual[["epi_year", "confirmed_sum_weekly", "confirmed_cumulative_last",
                        "suspected_sum_weekly", "deaths_sum_weekly", "deaths_cumulative_last",
@@ -191,19 +211,63 @@ def tab_overview(d: dict, nat_f: pd.DataFrame) -> None:
     st.caption("296 of 308 weeks have an NCDC report; the other 12 are imputed from cumulative totals.")
 
 
+def animated_curve(nat_f: pd.DataFrame) -> go.Figure:
+    """National curve revealed month by month with play/pause and a slider."""
+    df = nat_f.sort_values("week_start").copy()
+    df["month"] = df["week_start"].dt.to_period("M")
+    months = list(dict.fromkeys(df["month"]))
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=df["week_start"], y=df["confirmed_clean"], name="Confirmed",
+                             line=dict(color=ORANGE, width=1.8), fill="tozeroy",
+                             fillcolor="rgba(192, 88, 0, 0.18)"))
+    fig.add_trace(go.Scatter(
+        x=df["week_start"],
+        y=df["confirmed_clean"].rolling(4, min_periods=1).mean(),
+        name="4-week moving average", line=dict(color=AMBER, width=2.6)))
+    frames = []
+    for m in months:
+        part = df[df["month"] <= m]
+        frames.append(go.Frame(
+            name=str(m), traces=[0, 1],
+            data=[go.Scatter(x=part["week_start"], y=part["confirmed_clean"]),
+                  go.Scatter(x=part["week_start"],
+                             y=part["confirmed_clean"].rolling(4, min_periods=1).mean())]))
+    fig.frames = frames
+    steps = [dict(
+        args=[[str(m)], dict(frame=dict(duration=220, redraw=True), mode="immediate",
+                             transition=dict(duration=220, easing="cubic-in-out"))],
+        label=m.to_timestamp().strftime("%b %Y") if i % 6 == 0 or i == len(months) - 1 else "",
+        method="animate") for i, m in enumerate(months)]
+    fig.update_layout(
+        title="National weekly confirmed cases and 4-week moving average",
+        yaxis_title="Confirmed cases", showlegend=True,
+        updatemenus=[dict(
+            type="buttons", direction="left", x=1.0, y=1.16, xanchor="right", yanchor="top",
+            showactive=False, pad=dict(t=0, r=8),
+            bgcolor=CREAM, bordercolor=AMBER, borderwidth=1,
+            font=dict(size=12, color=BROWN, family=FONT),
+            buttons=[
+                dict(label="Play", method="animate",
+                     args=[None, dict(frame=dict(duration=220, redraw=True), fromcurrent=False,
+                                      transition=dict(duration=220, easing="cubic-in-out"))]),
+                dict(label="Pause", method="animate",
+                     args=[[None], dict(frame=dict(duration=0, redraw=False), mode="immediate",
+                                        transition=dict(duration=0))]),
+            ])],
+        sliders=[dict(active=len(months) - 1,
+                      currentvalue=dict(prefix="Month: ", xanchor="center", visible=True,
+                                        font=dict(size=13, color=BROWN, family=FONT)),
+                      bgcolor=CREAM, bordercolor=AMBER, borderwidth=1, activebgcolor=ORANGE,
+                      tickcolor=AMBER,
+                      steps=steps, pad=dict(t=30, b=0), len=0.98, x=0.01,
+                      ticklen=0, font=dict(size=10, color=BROWN, family=FONT))])
+    return fig
+
+
 def tab_curves(d: dict, state_focus: str, period: str) -> None:
     nat_f = filter_years(d["nat"], period)
     if state_focus == "All states (national)":
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(x=nat_f["week_start"], y=nat_f["confirmed_clean"], name="Confirmed",
-                                line=dict(color=ORANGE, width=2), fill="tozeroy",
-                                fillcolor="rgba(192,88,0,0.18)"))
-        fig.add_trace(go.Scatter(x=nat_f["week_start"],
-                                y=nat_f["confirmed_clean"].rolling(4, min_periods=1).mean(),
-                                name="4-week moving average", line=dict(color=AMBER, width=2.6)))
-        fig.update_layout(title="National weekly confirmed cases and 4-week moving average",
-                          xaxis_title="Week starting", yaxis_title="Confirmed cases")
-        st.plotly_chart(style_fig(fig, 420), width="stretch")
+        show_fig(animated_curve(nat_f), 460, top=95)
 
         top = d["burden"].head(6)["state"].tolist()
         st_f = filter_years(d["state"], period)
@@ -213,7 +277,7 @@ def tab_curves(d: dict, state_focus: str, period: str) -> None:
                                "state": "State"},
                        title="Weekly confirmed cases in the six highest-burden states",
                        color_discrete_sequence=STATE_COLOURS)
-        st.plotly_chart(style_fig(fig2, 420), width="stretch")
+        show_fig(fig2, 420)
     else:
         g = filter_years(d["state"][d["state"]["state"] == state_focus], period)
         g = g.sort_values(["epi_year", "epi_week"])
@@ -232,14 +296,15 @@ def tab_curves(d: dict, state_focus: str, period: str) -> None:
         fig.add_trace(go.Scatter(x=g["week_start"], y=g["suspected_clean"], name="Suspected",
                                 line=dict(color=BROWN, width=1.6)), row=2, col=1)
         fig.add_trace(go.Bar(x=g["week_start"], y=g["deaths_clean"], name="Deaths",
-                            marker_color=TAN, marker_line_color=BROWN, marker_line_width=0.5),
+                            marker_color=ORANGE_MID, marker_line_color=BROWN,
+                            marker_line_width=0.5),
                       row=2, col=1, secondary_y=True)
         fig.update_yaxes(title_text="Confirmed", row=1, col=1)
         fig.update_yaxes(title_text="Suspected", row=2, col=1)
         fig.update_yaxes(title_text="Deaths", row=2, col=1, secondary_y=True,
                          showgrid=False, rangemode="tozero")
         fig.update_layout(title=f"{state_focus}: weekly cases", hovermode="x unified", bargap=0.45)
-        st.plotly_chart(style_fig(fig, 540), width="stretch")
+        show_fig(fig, 540)
 
         sf = d["state_fc"][d["state_fc"]["state"] == state_focus]
         if not sf.empty:
@@ -257,7 +322,7 @@ def tab_curves(d: dict, state_focus: str, period: str) -> None:
                                       mode="lines+markers"))
             fig3.update_layout(title=f"{state_focus}: 8-week SARIMA forecast from 2026 W48",
                                xaxis_title="Week starting", yaxis_title="Confirmed cases")
-            st.plotly_chart(style_fig(fig3, 380), width="stretch")
+            show_fig(fig3, 380)
         else:
             st.info("State forecasts cover the eight highest-burden states; this state is in the "
                     "map and table but not the forecast set.")
@@ -282,12 +347,12 @@ def animated_map(state: pd.DataFrame, burden: pd.DataFrame, geo: dict) -> go.Fig
     months = list(rates.columns)
     locations = [STATE_TO_GEO.get(s, s) for s in rates.index]
     zmax = max(0.1, math.ceil(float(rates.max().max()) * 10) / 10)
-    scale = [[0, SAND], [0.15, "#E7B76A"], [0.4, ORANGE], [0.7, AMBER], [1, BROWN]]
     fig = go.Figure(go.Choropleth(
         geojson=geo, locations=locations, z=rates[months[0]],
-        featureidkey="properties.shapeName", colorscale=scale,
-        zmin=0, zmax=zmax, marker_line_color="white", marker_line_width=0.5,
-        colorbar=dict(title="per 100k", thickness=14, len=0.6),
+        featureidkey="properties.shapeName", colorscale=SEQ_SCALE,
+        zmin=0, zmax=zmax, marker_line_color=BROWN, marker_line_width=0.4,
+        colorbar=dict(title="per 100k", thickness=14, len=0.6,
+                      tickfont=dict(family=FONT, color=BROWN)),
         hovertemplate="%{location}<br>%{z:.2f} per 100k<extra></extra>"))
     fig.frames = [
         go.Frame(name=str(m), data=[go.Choropleth(locations=locations, z=rates[m])])
@@ -303,8 +368,10 @@ def animated_map(state: pd.DataFrame, burden: pd.DataFrame, geo: dict) -> go.Fig
         height=620,
         margin=dict(l=0, r=0, t=95, b=10),
         updatemenus=[dict(
-            type="buttons", direction="left", x=0.0, y=1.16, xanchor="left", yanchor="top",
+            type="buttons", direction="left", x=1.0, y=1.16, xanchor="right", yanchor="top",
             showactive=False, pad=dict(t=0, r=8),
+            bgcolor=CREAM, bordercolor=AMBER, borderwidth=1,
+            font=dict(size=12, color=BROWN, family=FONT),
             buttons=[
                 dict(label="Play", method="animate",
                      args=[None, dict(frame=dict(duration=250, redraw=True), fromcurrent=True,
@@ -315,9 +382,11 @@ def animated_map(state: pd.DataFrame, burden: pd.DataFrame, geo: dict) -> go.Fig
             ])],
         sliders=[dict(active=0,
                       currentvalue=dict(prefix="Month: ", xanchor="center", visible=True,
-                                        font=dict(size=13, color=BROWN)),
+                                        font=dict(size=13, color=BROWN, family=FONT)),
+                      bgcolor=CREAM, bordercolor=AMBER, borderwidth=1, activebgcolor=ORANGE,
+                      tickcolor=AMBER,
                       steps=steps, pad=dict(t=30, b=0), len=0.98, x=0.01,
-                      ticklen=0, font=dict(size=10, color=BROWN))])
+                      ticklen=0, font=dict(size=10, color=BROWN, family=FONT))])
     fig.update_geos(fitbounds="locations", visible=False, bgcolor="white")
     return fig
 
@@ -333,31 +402,32 @@ def tab_map(d: dict) -> None:
             color="confirmed_rate_2026_per_100k", hover_name="state",
             hover_data={"confirmed_2026_ytd": ":,", "population_2022": ":,.0f",
                         "confirmed_rate_2026_per_100k": ":.2f", "geo_name": False},
-            color_continuous_scale=[SAND, "#E7B76A", ORANGE, AMBER, BROWN],
+            color_continuous_scale=SEQ_SCALE,
             labels={"confirmed_rate_2026_per_100k": "Confirmed per 100,000"},
             title="Confirmed incidence per 100,000 people, 2026 W1–W48",
         )
+        fig.update_traces(marker_line_color=BROWN, marker_line_width=0.5)
         fig.update_geos(fitbounds="locations", visible=False, bgcolor="white")
         fig.update_layout(margin=dict(l=0, r=0, t=55, b=0),
                           coloraxis_colorbar=dict(title="per 100k", thickness=14, len=0.6))
-        st.plotly_chart(style_fig(fig, 540), width="stretch")
+        show_fig(fig, 540)
     with right:
         top = burden.sort_values("confirmed_rate_2026_per_100k", ascending=False).head(12)
         fig2 = px.bar(top.sort_values("confirmed_rate_2026_per_100k"),
                       x="confirmed_rate_2026_per_100k", y="state", orientation="h",
                       color="confirmed_rate_2026_per_100k",
-                      color_continuous_scale=[SAND, ORANGE, AMBER, BROWN],
+                      color_continuous_scale=[CREAM, ORANGE, AMBER, BROWN],
                       labels={"confirmed_rate_2026_per_100k": "Confirmed per 100,000",
                               "state": ""},
                       hover_data=["confirmed_2026_ytd", "population_2022"],
                       title="Highest rates, 2026 year to date")
         fig2.update_coloraxes(showscale=False)
-        st.plotly_chart(style_fig(fig2, 500), width="stretch")
+        show_fig(fig2, 500)
 
     anim = style_fig(animated_map(d["state"], burden, d["geo"]))
     anim.update_layout(height=620, margin=dict(l=0, r=0, t=95, b=10))
-    st.plotly_chart(anim, width="stretch")
-    st.caption("Confirmed cases per 100,000 residents by month. Drag the slider or press Play.")
+    show_fig(anim, top=95)
+    st.caption("Confirmed cases per 100,000 residents by month. Press Play or drag the slider.")
 
     show = burden.sort_values("confirmed_2026_ytd", ascending=False)[
         ["state", "confirmed_2026_ytd", "share_confirmed_2026_pct", "deaths_2026_ytd",
@@ -394,7 +464,7 @@ def tab_seasonality(d: dict, period: str) -> None:
     fig.update_layout(title="Average weekly confirmed cases by epidemiological week",
                       xaxis_title="Epidemiological week", yaxis_title="Mean confirmed cases",
                       xaxis=dict(range=[0.5, 52.5], dtick=4), bargap=0.3)
-    st.plotly_chart(style_fig(fig, 400), width="stretch")
+    show_fig(fig, 400)
 
     nf = nf.copy()
     nf["year_label"] = nf["epi_year"].astype(str)
@@ -402,9 +472,9 @@ def tab_seasonality(d: dict, period: str) -> None:
                    labels={"epi_week": "Epidemiological week",
                            "confirmed_clean": "Confirmed cases", "year_label": "Year"},
                    title="Week-by-week confirmed cases compared across years",
-                   color_discrete_sequence=[AMBER, ORANGE, BROWN, TAN, "#8C2B00", "#7A6A53"])
+                   color_discrete_sequence=STATE_COLOURS)
     fig2.update_layout(xaxis=dict(range=[0.5, 52.5], dtick=4))
-    st.plotly_chart(style_fig(fig2, 400), width="stretch")
+    show_fig(fig2, 400)
     st.caption("Profile averages complete years (2021–2025) unless only 2026 is selected.")
 
 
@@ -432,14 +502,14 @@ def tab_forecasts(d: dict, model: str) -> None:
     fig.add_vline(x=nat["week_start"].iloc[-1], line_dash="dash", line_color=AMBER)
     fig.update_layout(title=f"{model}: last 26 weeks and 8-week forecast",
                       xaxis_title="Week starting", yaxis_title="Confirmed cases")
-    st.plotly_chart(style_fig(fig, 430), width="stretch")
+    show_fig(fig, 430)
 
     cols = st.columns(3)
     for col, h in zip(cols, (1, 4, 8)):
         r = g[g["horizon"] == h].iloc[0]
         col.metric(f"+{h} weeks: {int(r['target_year'])} W{int(r['target_week']):02d}",
                    f"{r['forecast_confirmed']:.0f}",
-                   f"95% interval {r['lower_95']:.0f}–{r['upper_95']:.0f}")
+                   f"95% interval {r['lower_95']:.0f}–{r['upper_95']:.0f}", delta_color="off")
 
     show = g[["target_year", "target_week", "forecast_confirmed", "lower_95", "upper_95"]].copy()
     show.columns = ["Year", "Epi week", "Forecast confirmed", "Lower 95%", "Upper 95%"]
@@ -453,12 +523,13 @@ def tab_rt(d: dict) -> None:
     last = rt.iloc[-1]
     cols = st.columns(3)
     cols[0].metric("Latest Rt, 2026 W48", f"{last['rt_mean']:.2f}",
-                   f"95% credible interval {last['rt_lower']:.2f}–{last['rt_upper']:.2f}")
+                   f"95% credible interval {last['rt_lower']:.2f}–{last['rt_upper']:.2f}",
+                   delta_color="off")
     cols[1].metric("Weeks with lower bound > 1", f"{int(rt['rt_above_1'].sum())}",
-                   f"of {len(rt)} estimated weeks")
+                   f"of {len(rt)} estimated weeks", delta_color="off")
     peak = rt.loc[rt["rt_mean"].idxmax()]
     cols[2].metric("Highest posterior mean", f"{peak['rt_mean']:.2f}",
-                   f"{int(peak['epi_year'])} W{int(peak['epi_week'])}")
+                   f"{int(peak['epi_year'])} W{int(peak['epi_week'])}", delta_color="off")
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=rt["week_start"], y=rt["rt_upper"], line=dict(width=0),
                             showlegend=False, hoverinfo="skip"))
@@ -472,7 +543,7 @@ def tab_rt(d: dict) -> None:
                   annotation_position="top left")
     fig.update_layout(title="Time-varying reproduction number (renewal equation)",
                       xaxis_title="Week", yaxis_title="Rt")
-    st.plotly_chart(style_fig(fig, 430), width="stretch")
+    show_fig(fig, 430)
     st.caption("Serial interval: gamma, mean 12 days (SD 5), lags 1–10 weeks. "
                "Gamma(1,1) prior; 4-week trailing window.")
 
@@ -480,16 +551,15 @@ def tab_rt(d: dict) -> None:
 def tab_evaluation(d: dict) -> None:
     m = d["metrics"].copy()
     m["horizon_label"] = m["horizon_weeks"].astype(str) + " weeks"
-    st.markdown("Rolling origins every 4 weeks from 2025 W1 to 2026 W40 (23 origins), refitting "
-                "each model at every origin. Metrics are computed separately for 4-week and "
-                "8-week horizons.")
+    st.markdown("23 rolling origins, 2025 W1 to 2026 W40; every model is refit every 4 weeks. "
+                "Errors are scored at 4 and 8 weeks.")
     fig = px.bar(m, x="WAPE_pct", y="model", color="horizon_label", barmode="group",
                  orientation="h", color_discrete_map={"4 weeks": AMBER, "8 weeks": ORANGE},
                  labels={"WAPE_pct": "WAPE (%)", "model": "", "horizon_label": "Horizon"},
                  title="Weighted absolute percentage error by model and horizon",
                  hover_data=["MAE", "RMSE", "MASE"])
     fig.update_yaxes(categoryorder="array", categoryarray=list(reversed(MODEL_ORDER)))
-    st.plotly_chart(style_fig(fig, 400), width="stretch")
+    show_fig(fig, 400)
 
     left, right = st.columns([1, 1])
     for col, h in zip((left, right), (4, 8)):
@@ -513,7 +583,7 @@ def tab_scenarios(d: dict) -> None:
     styles = {
         "Baseline": dict(color=AMBER, dash="solid"),
         "Increasing transmission": dict(color=ORANGE, dash="solid"),
-        "Declining transmission": dict(color="#7A6A53", dash="dash"),
+        "Declining transmission": dict(color=BROWN_MID, dash="dash"),
     }
     for name, g in sc.groupby("scenario", sort=False):
         g = g.sort_values("horizon")
@@ -525,14 +595,14 @@ def tab_scenarios(d: dict) -> None:
             mode="lines+markers"))
     fig.update_layout(title="Projections from 2026 W48 under three Rt assumptions",
                       xaxis_title="Week starting", yaxis_title="Projected confirmed cases")
-    st.plotly_chart(style_fig(fig, 430), width="stretch")
+    show_fig(fig, 430)
     show = d["scen_sum"][["scenario", "rt_assumed", "total_4w", "total_8w", "peak_target",
                           "peak_projected", "description"]].copy()
     show.columns = ["Scenario", "Rt assumed", "4-week total", "8-week total", "Peak week",
                     "Peak weekly cases", "Assumption"]
     st.dataframe(show, hide_index=True, width="stretch")
-    st.caption("Baseline: latest Rt held constant. Increasing: Rt 1.5. Declining: Rt 0.9. "
-               "Same serial interval as the Rt estimates.")
+    st.caption("Baseline holds Rt at its latest value. Increasing assumes Rt 1.5; declining, "
+               "0.9. Same serial interval as the Rt estimates.")
 
 
 def main() -> None:
@@ -542,19 +612,96 @@ def main() -> None:
     st.markdown(
         f"""
         <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap');
+        html {{ scroll-behavior: smooth; }}
+        .stApp, .stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea,
+        .stApp button, .stApp select, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+        .stApp table, div[data-testid="stMetricValue"], div[data-testid="stMetricLabel"],
+        div[data-testid="stMarkdownContainer"] {{
+            font-family: 'Montserrat', 'Segoe UI', sans-serif;
+        }}
         .stApp {{ background: #FFFFFF; color: {BROWN}; }}
-        section[data-testid="stSidebar"] {{ background: {CREAM}; }}
+        h1 {{ color: {AMBER}; font-weight: 700; letter-spacing: -0.02em; }}
+        h2, h3 {{ color: {AMBER}; font-weight: 600; }}
+        section[data-testid="stSidebar"] {{
+            background: {CREAM}; border-right: 1px solid rgba(113, 54, 0, .18);
+        }}
         section[data-testid="stSidebar"] p, section[data-testid="stSidebar"] label,
         section[data-testid="stSidebar"] h2 {{ color: {BROWN}; }}
-        h1, h2, h3 {{ color: {AMBER}; }}
-        div[data-testid="stMetric"] {{ background: {CREAM}; border: 1px solid #E4D5B2;
-            border-left: 4px solid {ORANGE}; border-radius: 4px; padding: 10px 12px;
-            transition: box-shadow .2s ease; }}
-        div[data-testid="stMetric"]:hover {{ box-shadow: 0 3px 12px rgba(56, 36, 13, .14); }}
-        div[data-testid="stMetricLabel"] p {{ color: #5A4630; }}
-        div[data-testid="stMetricValue"] {{ color: {BROWN}; }}
-        button[data-baseweb="tab"] {{ color: #5A4630; transition: color .2s ease; }}
-        button[data-baseweb="tab"][aria-selected="true"] {{ color: {ORANGE}; }}
+        section[data-testid="stSidebar"] a {{ color: {ORANGE}; transition: color .2s ease; }}
+        section[data-testid="stSidebar"] a:hover {{ color: {AMBER}; }}
+
+        @keyframes riseIn {{
+            from {{ opacity: 0; transform: translateY(10px); }}
+            to {{ opacity: 1; transform: none; }}
+        }}
+        @keyframes fadeIn {{ from {{ opacity: 0; }} to {{ opacity: 1; }} }}
+
+        div[data-testid="stMetric"] {{
+            background: {CREAM}; border: 1px solid rgba(113, 54, 0, .22);
+            border-left: 4px solid {ORANGE}; border-radius: 8px; padding: 12px 14px;
+            animation: riseIn .45s cubic-bezier(.22, .7, .3, 1) both;
+            transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+        }}
+        div[data-testid="stMetric"]:hover {{
+            transform: translateY(-3px); border-color: {ORANGE};
+            box-shadow: 0 8px 20px rgba(56, 36, 13, .16);
+        }}
+        div[data-testid="stColumn"]:nth-child(1) div[data-testid="stMetric"] {{ animation-delay: .03s; }}
+        div[data-testid="stColumn"]:nth-child(2) div[data-testid="stMetric"] {{ animation-delay: .09s; }}
+        div[data-testid="stColumn"]:nth-child(3) div[data-testid="stMetric"] {{ animation-delay: .15s; }}
+        div[data-testid="stColumn"]:nth-child(4) div[data-testid="stMetric"] {{ animation-delay: .21s; }}
+        div[data-testid="stMetricLabel"] p {{ color: {AMBER}; font-weight: 500; }}
+        div[data-testid="stMetricValue"] {{ color: {BROWN}; font-weight: 600; }}
+
+        div[data-testid="stPlotlyChart"] {{
+            border-radius: 10px; animation: fadeIn .5s ease both;
+            transition: box-shadow .25s ease;
+        }}
+        div[data-testid="stPlotlyChart"]:hover {{
+            box-shadow: 0 10px 26px rgba(56, 36, 13, .12);
+        }}
+        div[data-testid="stDataFrame"] {{
+            border: 1px solid rgba(113, 54, 0, .18); border-radius: 8px;
+            transition: box-shadow .25s ease;
+        }}
+        div[data-testid="stDataFrame"]:hover {{
+            box-shadow: 0 6px 16px rgba(56, 36, 13, .10);
+        }}
+
+        button[data-baseweb="tab"] {{
+            color: {AMBER}; border-radius: 6px 6px 0 0;
+            transition: color .2s ease, background-color .2s ease;
+        }}
+        button[data-baseweb="tab"]:hover {{
+            color: {ORANGE}; background: rgba(192, 88, 0, .07);
+        }}
+        button[data-baseweb="tab"][aria-selected="true"] {{
+            color: {ORANGE}; font-weight: 600;
+        }}
+        div[data-baseweb="tab-highlight"] {{
+            background-color: {ORANGE} !important;
+            transition: width .25s ease, transform .25s ease;
+        }}
+        div[data-baseweb="select"] > div {{
+            border-color: rgba(113, 54, 0, .30) !important;
+            transition: border-color .2s ease, box-shadow .2s ease;
+        }}
+        div[data-baseweb="select"] > div:hover {{
+            border-color: {ORANGE} !important;
+            box-shadow: 0 0 0 2px rgba(192, 88, 0, .12);
+        }}
+        .stButton > button, .stDownloadButton > button {{
+            transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease;
+        }}
+        .stButton > button:hover, .stDownloadButton > button:hover {{
+            transform: translateY(-2px); box-shadow: 0 5px 14px rgba(56, 36, 13, .18);
+        }}
+        @media (prefers-reduced-motion: reduce) {{
+            *, *::before, *::after {{
+                animation-duration: .01ms !important; transition-duration: .01ms !important;
+            }}
+        }}
         </style>
         """, unsafe_allow_html=True)
     st.title("Lassa fever in Nigeria, 2021–2026")
@@ -572,11 +719,11 @@ def main() -> None:
                              ["Ensemble", "SARIMA", "ARIMA", "Prophet", "Seasonal naive", "Naive"],
                              index=0)
         st.divider()
-        st.caption("Latest report: 2026 W48")
-        st.caption("Source: ncdc.gov.ng")
+        st.markdown("[NCDC situation reports]"
+                    "(https://ncdc.gov.ng/diseases/sitreps/?cat=5&name=An%20update%20of%20Lassa%20fever%20outbreak%20in%20Nigeria)")
 
     nat_f = filter_years(d["nat"], period)
-    tabs = st.tabs(["National overview", "Epidemic curves", "State map & incidence",
+    tabs = st.tabs(["National overview", "Epidemic curves", "State map & rates",
                     "Seasonality", "Forecasts", "Rt", "Model evaluation", "Scenarios"])
     with tabs[0]:
         tab_overview(d, nat_f)
