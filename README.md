@@ -359,6 +359,8 @@ Sidebar filters: disease (Lassa fever), state focus (national or any of the 36 s
 
 Python 3.13. Dependencies are listed in `requirements.txt` (numpy, pandas, scipy, statsmodels, prophet, matplotlib, plotly, streamlit, geopandas, pypdfium2, rapidocr-onnxruntime, rapidocr dependencies, nbformat/nbconvert, ipykernel). R and EpiEstim are optional and only needed for `R/rt_epiestim.R`.
 
+The local `.venv/` (about 1.1 GB) is this machine's Python environment. It is ignored by git and is not part of the repository; create your own environment and install `requirements.txt` to run the code elsewhere.
+
 ```bash
 python -m pip install -r requirements.txt
 # optional: download the raw PDFs from the NCDC listing
@@ -376,6 +378,8 @@ python run_pipeline.py
 ├── README.md
 ├── requirements.txt
 ├── run_pipeline.py
+├── .gitignore
+├── .streamlit/config.toml  Streamlit theme and Montserrat font
 ├── R/rt_epiestim.R
 ├── data/
 │   ├── raw/                 manifest, listing snapshot, downloaded PDFs (PDFs ignored by git)
