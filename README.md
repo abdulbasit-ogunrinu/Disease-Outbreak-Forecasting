@@ -4,6 +4,9 @@ Weekly burden, state comparison and 4–8 week forecasts from the Nigeria Centre
 
 This repository contains the downloaded report manifest, extraction and cleaning code, cleaned national and state-week datasets, exploratory and geospatial analysis, ARIMA/SARIMA/Prophet forecasts with walk-forward evaluation, renewal-equation Rt estimates, three transmission scenarios, eight Jupyter notebooks, a Streamlit dashboard and this report.
 
+**Live dashboard:** <https://largest-colour-lucas-bundle.trycloudflare.com>  
+**GitHub repository:** <https://github.com/abdulbasit-ogunrinu/Disease-Outbreak-Forecasting>
+
 ## At a glance
 
 - **Window:** 2021 epidemiological week (W) 1 to 2026 W48 (308 weeks).
@@ -333,11 +336,18 @@ Under the baseline assumption, projected weekly confirmed cases rise from 25.0 i
 
 ## 12. Dashboard
 
+**Live dashboard:** <https://largest-colour-lucas-bundle.trycloudflare.com>
+
+The live link is a Cloudflare quick tunnel serving the Streamlit app from the local project server; it stays up while that server and tunnel are running. To host it permanently, create a Streamlit Community Cloud app from this repository with `src/dashboard/app.py` as the main file path.
+
 `src/dashboard/app.py` is a Streamlit application styled with the project palette (`#713600`, `#C05800`, `#FDFBD4`, `#38240D`) and Montserrat; the widget theme and font are set in `.streamlit/config.toml`. Run it from the project root:
 
 ```bash
+python -m pip install -r requirements.txt
 streamlit run src/dashboard/app.py
 ```
+
+It is then available at <http://localhost:8501>.
 
 Sidebar filters: disease (Lassa fever), state focus (national or any of the 36 states/FCT), period (full window, 2024–2026, 2025–2026 or 2026 to date) and forecast model. Tabs cover the national overview, epidemic curves, state map and incidence ranking, seasonality, 4- and 8-week forecasts, Rt, walk-forward evaluation and scenarios. Motion includes an animated monthly map, a month-by-month national curve, staggered card entry and hover transitions. The dashboard reads the processed CSVs in `data/processed`, tables in `outputs/tables`, forecasts in `outputs/forecasts` and the boundary GeoJSON in `data/external`.
 
